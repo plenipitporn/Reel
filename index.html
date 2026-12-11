@@ -174,7 +174,7 @@ function cleanUrl() { try { history.replaceState(null, '', location.pathname); }
 async function boot() {
   S.code = readCode();
   if (API_URL.indexOf('http') !== 0) { app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="alert bad" style="margin-top:20px">ยังไม่ได้ตั้งค่า API_URL<br>เปิดไฟล์ index.html แล้วแก้บรรทัด <span class="code">const API_URL</span> เป็น URL /exec ของ Apps Script</div></div>'; return; }
-  app.innerHTML = '<div class="center">กำลังโหลด…</div>';
+  app.innerHTML = '<div class="center"><b>Reellife</b><br>ช่วยกันดู ช่วยกันดัน</div>';
   try { S.cfg = await api('config', {}, true); }
   catch (e) { app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="alert bad" style="margin-top:20px">' + esc(e.message) + '</div><button class="btn pri block" onclick="location.reload()">ลองใหม่</button></div>'; return; }
   if (S.cfg.liffId && window.liff) {
@@ -263,7 +263,7 @@ function renderChangePw() {
 /* ============================================================
    สมาชิก
    ============================================================ */
-const PLAT = { facebook: 'Facebook', instagram: 'Instagram' };
+const PLAT = { facebook: 'Facebook Reel' };
 const PROOF = {
   auto: ['ผ่านแล้ว', 'ok'], approved: ['ผ่านแล้ว (แอดมินอนุมัติ)', 'ok'],
   pending: ['รอแอดมินตรวจ', 'warn'], rejected: ['ไม่ผ่าน ส่งใหม่ได้', 'bad']
@@ -311,7 +311,7 @@ function tabBoard() {
 function clipHtml(c, b) {
   const done = proofDone(c.proof); const pf = PROOF[c.proof];
   const can = b.canView;
-  return '<div class="clip' + (done ? ' done' : '') + '"><div class="row sb"><span class="chip ' + (c.isAdmin ? 'pri' : '') + '">' + esc(c.isAdmin ? 'Supporter' : c.memberId) + '</span><span class="chip">' + esc(PLAT[c.platform] || c.platform) + '</span></div>' +
+  return '<div class="clip' + (done ? ' done' : '') + '"><div class="row sb"><span class="chip ' + (c.isAdmin ? 'pri' : '') + '">' + esc(c.isAdmin ? 'Supporter' : c.memberId) + '</span><span class="chip">' + esc(PLAT[c.platform] || '') + '</span></div>' +
     '<div class="name" style="margin-top:6px">' + esc(c.productName) + '</div>' +
     '<div class="sub">กดดูแล้ว ' + c.clicks + ' ครั้ง ' + (pf ? '· <span class="chip ' + pf[1] + '">' + pf[0] + '</span>' : '') + '</div>' +
     '<div class="row">' +
@@ -323,9 +323,10 @@ function clipHtml(c, b) {
 
 function tabPost() {
   const d = S.board; const p = d.post; let h = '<h1 class="page">ลงลิงก์ของฉัน</h1>';
-  h += '<div class="card"><h3>ลงลิงก์ของวันที่ ' + esc(p.dateThai) + '</h3><div class="meta">ลงแล้ว ' + p.count + '/' + p.maxPosts + ' ลิงก์' + (p.target ? ' · บอร์ด: ' + esc(p.target.name) + (p.target.free != null ? ' (ว่าง ' + p.target.free + ' ที่)' : '') : '') + '</div>';
+  if (!(S.cfg.platforms && S.cfg.platforms.instagram)) h += '<div class="alert info"><b>Instagram Reel ยังไม่เปิดให้บริการ</b><br>ตอนนี้ลงลิงก์ได้เฉพาะ Facebook Reel เมื่อเปิดให้บริการ Instagram จะแยกบอร์ดออกจาก Facebook Reel และแจ้งให้ทราบอีกครั้ง</div>';
+  h += '<div class="card"><h3>ลงลิงก์ Facebook Reel ของวันที่ ' + esc(p.dateThai) + '</h3><div class="meta">ลงแล้ว ' + p.count + '/' + p.maxPosts + ' ลิงก์' + (p.target ? ' · บอร์ด: ' + esc(p.target.name) + (p.target.free != null ? ' (ว่าง ' + p.target.free + ' ที่)' : '') : '') + '</div>';
   if (p.canPost) {
-    h += '<form data-form="post"><label>ลิงก์ Reel (Facebook / Instagram)</label><input name="url" inputmode="url" autocapitalize="none" placeholder="https://www.facebook.com/reel/..." required>' +
+    h += '<form data-form="post"><label>ลิงก์ Facebook Reel</label><input name="url" inputmode="url" autocapitalize="none" placeholder="https://www.facebook.com/reel/..." required>' +
       '<label>ชื่อสินค้า (คัดลอกจากตะกร้า Shopee)</label><textarea name="productName" placeholder="วางชื่อสินค้าตรงนี้" required></textarea>' +
       '<div class="hint">ต้องเป็นชื่อสินค้าที่คัดลอกมาจริง เพื่อนจะใช้ชื่อนี้ตรวจหลักฐาน</div><button class="btn pri block" style="margin-top:14px" type="submit">ลงลิงก์</button></form>';
   } else {
@@ -342,7 +343,7 @@ function tabPost() {
     const st = S.stats[v.videoId];
     h += '<div class="card"><div class="row sb"><span class="chip">' + esc(v.dateThai) + '</span><span class="chip ' + (v.status === 'active' ? 'ok' : 'bad') + '">' + (v.status === 'active' ? 'เปิดอยู่' : esc(v.status)) + '</span></div>' +
       '<div class="name" style="font-weight:600;margin-top:6px;word-break:break-word">' + esc(v.productName) + '</div>' +
-      '<div class="sub meta">' + esc(v.boardName) + ' · ' + esc(PLAT[v.platform] || v.platform) + (st ? ' · มีคนดูแล้ว ' + st.viewers + '/' + st.audience + ' คน' : '') + '</div>' +
+      '<div class="sub meta">' + esc(v.boardName) + ' · ' + esc(PLAT[v.platform] || '') + (st ? ' · มีคนดูแล้ว ' + st.viewers + '/' + st.audience + ' คน' : '') + '</div>' +
       '<div class="linkbox">' + esc(v.url) + '</div>' +
       (v.canEdit ? '<button class="btn sm" data-act="editForm" data-id="' + esc(v.videoId) + '" data-date="' + esc(v.date) + '" data-name="' + esc(v.productName) + '" data-url="' + esc(v.url) + '" data-eurl="' + (v.canEditUrl ? '1' : '') + '">แก้ไข</button>' : '<span class="hint">เลยเวลาแก้ไขแล้ว</span>') + '</div>';
   });
@@ -449,7 +450,7 @@ async function aMembers() {
 
 function inviteLinks(g, siteUrl, liffId) {
   const base = (siteUrl || (location.origin + location.pathname)).split('?')[0];
-  return { web: base + '?code=' + g.inviteCode, liff: liffId ? 'https://liff.line.me/' + liffId + '?code=' + g.inviteCode : '' };
+  return { web: base + '?code=' + g.inviteCode + '&v=2', liff: liffId ? 'https://liff.line.me/' + liffId + '?code=' + g.inviteCode + '&v=2' : '' };
 }
 async function aGroups() {
   const d = await api('adminGroups'); S.groups = d.items; S.siteUrl = d.siteUrl; S.liffId = d.liffId;
@@ -464,14 +465,23 @@ async function aGroups() {
   return h;
 }
 
-const SET_FIELDS = [
+const PF_FIELDS = [
   ['postUntil', 'เวลาตัดรอบ (HH:mm)', 'ก่อนเวลานี้ลงลิงก์ของวันนี้ หลังเวลานี้ลงของพรุ่งนี้'], ['viewUntil', 'ดูบอร์ดของวันนี้ได้ถึง (HH:mm)', ''],
   ['maxMembers', 'จำนวนคนสูงสุดต่อบอร์ด', ''], ['maxPostsPerDay', 'ลงลิงก์ได้ต่อวัน (ต่อคน)', ''], ['adminClipsPerDay', 'คลิป Supporter ต่อวัน', ''],
-  ['proofSimilarity', 'ความคล้ายของชื่อสินค้าที่ผ่านอัตโนมัติ (0–1)', 'ค่า 0.8 = ต้องคล้ายอย่างน้อย 80%'], ['shortNameWarn', 'เตือนถ้าชื่อสินค้าสั้นกว่า (ตัวอักษร)', ''],
-  ['siteUrl', 'URL หน้าเว็บนี้ (https://...)', 'ใช้สร้างลิงก์เชิญ'], ['liffId', 'LIFF ID', ''], ['lineChannelId', 'LINE Channel ID', '']];
+  ['proofSimilarity', 'ความคล้ายของชื่อสินค้าที่ผ่านอัตโนมัติ (0–1)', 'ค่า 0.8 = ต้องคล้ายอย่างน้อย 80%']];
+const GEN_FIELDS = [
+  ['shortNameWarn', 'เตือนถ้าชื่อสินค้าสั้นกว่า (ตัวอักษร)', ''], ['siteUrl', 'URL หน้าเว็บนี้ (https://...)', 'ใช้สร้างลิงก์เชิญ'],
+  ['liffId', 'LIFF ID', ''], ['lineChannelId', 'LINE Channel ID', '']];
+function setInputs(fields, prefix, s) {
+  return fields.map(f => '<label>' + f[1] + '</label><input name="' + prefix + f[0] + '" value="' + esc(s[prefix + f[0]]) + '">' + (f[2] ? '<div class="hint">' + f[2] + '</div>' : '')).join('');
+}
 async function aSettings() {
   const d = await api('adminSettings'); const s = d.settings;
-  return '<h1 class="page">ตั้งค่า</h1><div class="card"><form data-form="settings">' + SET_FIELDS.map(f => '<label>' + f[1] + '</label><input name="' + f[0] + '" value="' + esc(s[f[0]]) + '">' + (f[2] ? '<div class="hint">' + f[2] + '</div>' : '')).join('') + '<button class="btn pri block" style="margin-top:16px" type="submit">บันทึก</button></form></div>';
+  return '<h1 class="page">ตั้งค่า</h1><form data-form="settings">' +
+    '<div class="card"><div class="row sb"><h3>Facebook Reel</h3><span class="chip ok">เปิดให้บริการ</span></div>' + setInputs(PF_FIELDS, '', s) + '</div>' +
+    '<div class="card"><div class="row sb"><h3>Instagram Reel</h3><span class="chip warn">ยังไม่เปิดให้บริการ</span></div><div class="hint">ตั้งค่าแยกจาก Facebook Reel เก็บไว้ล่วงหน้า ยังไม่มีผลกับระบบจนกว่าจะเปิดให้บริการ Instagram</div>' + setInputs(PF_FIELDS, 'ig_', s) + '</div>' +
+    '<div class="card"><h3>ทั่วไป / LINE</h3>' + setInputs(GEN_FIELDS, '', s) + '</div>' +
+    '<button class="btn pri block" type="submit">บันทึกทั้งหมด</button></form>';
 }
 async function aLog() {
   const d = await api('adminBoardLog');
