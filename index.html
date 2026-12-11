@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reellife</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+:root{
+  --bg:#f5f3ee; --card:#fff; --ink:#1d2330; --mute:#6b7280; --line:#e6e2d8;
+  --pri:#0f766e; --pri-d:#0b5e58; --pri-l:#d8f0ec;
+  --ok:#15803d; --ok-l:#dcf5e4; --warn:#b45309; --warn-l:#fdecc8; --bad:#b91c1c; --bad-l:#fde0e0;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Sarabun","Noto Sans Thai",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.5}
+#bar{position:fixed;top:0;left:0;height:3px;width:0;background:var(--pri);z-index:99;transition:width .3s}
+#bar.on{width:70%;transition:width 6s cubic-bezier(.1,.7,.3,1)}
+.top{position:sticky;top:0;z-index:20;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top))}
+.brand{font-weight:700;font-size:20px;letter-spacing:.2px}
+.who{font-size:13px;opacity:.9;text-align:right}
+.wrap{max-width:760px;margin:0 auto;padding:14px 14px 96px}
+.wrap.wide{max-width:1100px}
+.nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
+.nav button{flex:1;border:0;background:none;padding:9px 4px 8px;font:inherit;font-size:12px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer}
+.nav button span{font-size:20px;line-height:1.2}
+.nav button.on{color:var(--pri);font-weight:600}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 14px 0;max-width:1100px;margin:0 auto;-webkit-overflow-scrolling:touch}
+.tabs button{flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
+.tabs button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.card h2,.card h3{margin:0 0 6px;font-size:17px}
+h1.page{font-size:22px;margin:6px 0 10px}
+.meta{font-size:13px;color:var(--mute);margin:2px 0 10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row.sb{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:9px 14px;font:inherit;font-size:15px;cursor:pointer;font-weight:500}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.line{background:#06c755;border-color:#06c755;color:#fff;font-weight:600}
+.btn.danger{background:#fff;border-color:#f0b4b4;color:var(--bad)}
+.btn.sm{padding:5px 10px;font-size:13px;border-radius:8px}
+.btn.block{display:block;width:100%;text-align:center}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.chip{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#eceae3;color:var(--mute);white-space:nowrap}
+.chip.ok{background:var(--ok-l);color:var(--ok)}
+.chip.warn{background:var(--warn-l);color:var(--warn)}
+.chip.bad{background:var(--bad-l);color:var(--bad)}
+.chip.pri{background:var(--pri-l);color:var(--pri-d)}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid #d6d1c4;border-radius:10px;background:#fff;color:var(--ink)}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--pri-l);border-color:var(--pri)}
+textarea{min-height:84px;resize:vertical}
+.hint{font-size:13px;color:var(--mute);margin-top:4px}
+.alert{border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px;background:var(--warn-l);color:#6b3a06}
+.alert.bad{background:var(--bad-l);color:#7f1d1d}
+.alert.ok{background:var(--ok-l);color:#14532d}
+.alert.info{background:var(--pri-l);color:#064e47}
+.prog{height:8px;background:#ece8dd;border-radius:99px;overflow:hidden;margin:8px 0 4px}
+.prog i{display:block;height:100%;background:var(--pri);border-radius:99px}
+.clip{border-top:1px solid var(--line);padding:11px 0}
+.clip:first-of-type{border-top:0}
+.clip .name{font-weight:600;word-break:break-word}
+.clip .sub{font-size:13px;color:var(--mute);margin:2px 0 8px}
+.clip.done{opacity:.62}
+.empty{text-align:center;color:var(--mute);padding:28px 10px}
+.center{text-align:center;padding:60px 20px;color:var(--mute)}
+.login{max-width:420px;margin:0 auto;padding:36px 18px}
+.login .logo{font-size:34px;font-weight:700;color:var(--pri);text-align:center}
+.login .tag{text-align:center;color:var(--mute);margin:2px 0 22px}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:18px 0}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.seg{display:flex;background:#ece8dd;border-radius:10px;padding:3px;margin-bottom:6px}
+.seg button{flex:1;border:0;background:none;padding:7px;border-radius:8px;font:inherit;cursor:pointer;color:var(--mute)}
+.seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.tbl th{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}
+.tbl td.n,.tbl th.n{text-align:right}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:24px}
+.stat span{font-size:12px;color:var(--mute)}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%) translateY(20px);background:#1d2330;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:120;max-width:88vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.bad{background:var(--bad)}
+.modal-bg{position:fixed;inset:0;background:rgba(20,24,33,.5);z-index:100;display:flex;align-items:flex-end;justify-content:center}
+.modal{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+@media(min-width:600px){.modal-bg{align-items:center}.modal{border-radius:18px}}
+.modal h3{margin:0 0 4px}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#f1eee6;padding:2px 7px;border-radius:6px;font-size:15px}
+.linkbox{word-break:break-all;font-size:13px;background:#f1eee6;border-radius:8px;padding:8px;margin:6px 0}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="app"></div>
+<div id="toast"></div>
+<div id="modal"></div>
+
+<script>
+/* ============================================================
+   ตั้งค่า: วาง URL ของ Apps Script Web App (ลงท้ายด้วย /exec)
+   ============================================================ */
+const API_URL = 'https://script.google.com/macros/s/AKfycbwgHw92pFlz4LCGIxwqEFrCPcz5aP2WrlNNHjfl1BhlyhDDgBSlzJEOFOHl30E-gKkJ/exec';
+
+/* ---------- ยูทิลิตี้ ---------- */
+const app = document.getElementById('app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const S = { me: null, cfg: {}, code: '', tab: 'board', liffOk: false, board: null, hist: null, stats: {}, adate: '', adminTabs: null };
+let busy = 0, toastTimer = null;
+
+function bar() { const b = document.getElementById('bar'); if (busy > 0) b.className = 'on'; else { b.className = ''; } }
+function toast(msg, bad) {
+  const t = document.getElementById('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, bad ? 4200 : 2600);
+}
+function mkErr(msg, code, handled) { const e = new Error(msg); e.code = code || 'ERR'; e.handled = !!handled; return e; }
+function addDay(ymd, n) { const p = ymd.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10); }
+
+async function api(action, params, quiet) {
+  busy++; bar();
+  try {
+    let res;
+    try {
+      res = await fetch(API_URL, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action: action, token: localStorage.getItem('token') || '' }, params || {}))
+      });
+    } catch (e) { throw mkErr('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'NET'); }
+    let out;
+    try { out = await res.json(); }
+    catch (e) { throw mkErr('เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ ตรวจว่า Deploy เป็น Web app และเปิดให้ "Anyone" เข้าถึง', 'BAD'); }
+    if (!out.ok) {
+      const er = mkErr(out.error || 'เกิดข้อผิดพลาด', out.code);
+      if (!quiet) {
+        if (out.code === 'AUTH') { localStorage.removeItem('token'); S.me = null; er.handled = true; renderLogin('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่'); }
+        else if (out.code === 'MUSTCHANGE') { er.handled = true; renderChangePw(); }
+      }
+      throw er;
+    }
+    return out.data;
+  } finally { busy--; bar(); }
+}
+function handleErr(e) { console.error(e); if (!e.handled) toast(e.message || 'เกิดข้อผิดพลาด', true); }
+
+/* ---------- modal ---------- */
+function openModal(inner) {
+  document.getElementById('modal').innerHTML = '<div class="modal-bg" data-act="bgclose"><div class="modal">' + inner + '</div></div>';
+}
+function closeModal() { document.getElementById('modal').innerHTML = ''; }
+
+/* ---------- เริ่มระบบ ---------- */
+function readCode() {
+  const p = new URLSearchParams(location.search);
+  let c = p.get('code');
+  if (!c) { const st = p.get('liff.state'); if (st) { const m = decodeURIComponent(st).match(/[?&]code=([A-Za-z0-9]+)/); if (m) c = m[1]; } }
+  return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+function cleanUrl() { try { history.replaceState(null, '', location.pathname); } catch (e) { } S.code = ''; }
+
+async function boot() {
+  S.code = readCode();
+  if (API_URL.indexOf('http') !== 0) { app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="alert bad" style="margin-top:20px">ยังไม่ได้ตั้งค่า API_URL<br>เปิดไฟล์ index.html แล้วแก้บรรทัด <span class="code">const API_URL</span> เป็น URL /exec ของ Apps Script</div></div>'; return; }
+  app.innerHTML = '<div class="center">กำลังโหลด…</div>';
+  try { S.cfg = await api('config', {}, true); }
+  catch (e) { app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="alert bad" style="margin-top:20px">' + esc(e.message) + '</div><button class="btn pri block" onclick="location.reload()">ลองใหม่</button></div>'; return; }
+  if (S.cfg.liffId && window.liff) { try { await liff.init({ liffId: S.cfg.liffId }); S.liffOk = true; } catch (e) { console.warn('LIFF', e); } }
+
+  if (localStorage.getItem('token')) {
+    try {
+      const d = await api('me', {}, true); S.me = d.me;
+      if (S.liffOk && sessionStorage.getItem('linkLine') && liff.isLoggedIn()) {
+        sessionStorage.removeItem('linkLine');
+        try { const r = await api('linkLine', { idToken: liff.getIDToken() }); S.me = r.me; toast('ผูกบัญชี LINE แล้ว'); } catch (e) { toast(e.message, true); }
+      }
+      if (S.code && S.me.role === 'member' && S.me.mustChange !== true) {
+        try { const j = await api('joinBoard', { code: S.code }); S.me = j.me; toast(j.msg); }
+        catch (e) { toast(e.message, true); }
+      }
+      cleanUrl(); return enter();
+    } catch (e) { if (e.code !== 'AUTH') { console.warn(e); } localStorage.removeItem('token'); }
+  }
+  if (S.liffOk && liff.isLoggedIn()) return doLineLogin();
+  renderLogin();
+}
+
+async function doLineLogin() {
+  const idToken = liff.getIDToken();
+  if (!idToken) { renderLogin('ไม่ได้รับ ID token จาก LINE (ตรวจว่า LIFF เปิดสิทธิ์ openid) ลองเข้าด้วยชื่อผู้ใช้แทน'); return; }
+  try {
+    const d = await api('lineLogin', { idToken: idToken, code: S.code }, true);
+    localStorage.setItem('token', d.token); S.me = d.me;
+    if (d.created) toast('สมัครสำเร็จ รหัสของคุณคือ ' + d.memberId); else if (d.joinMsg) toast(d.joinMsg);
+    cleanUrl(); enter();
+  } catch (e) {
+    if (e.code === 'LINE_EXPIRED') { try { liff.logout(); } catch (x) { } liff.login({ redirectUri: location.href }); return; }
+    renderLogin(e.message);
+  }
+}
+
+function enter() {
+  if (!S.me) return renderLogin();
+  if (S.me.mustChange) return renderChangePw();
+  if (S.me.role === 'admin') { S.tab = S.tab.indexOf('a_') === 0 ? S.tab : 'a_overview'; return renderAdmin(); }
+  S.tab = ['board', 'post', 'me'].indexOf(S.tab) >= 0 ? S.tab : 'board';
+  return renderMember(true);
+}
+
+async function logout() {
+  try { await api('logout', {}, true); } catch (e) { }
+  localStorage.removeItem('token');
+  if (S.liffOk && liff.isLoggedIn()) { try { liff.logout(); } catch (e) { } }
+  location.href = location.pathname;
+}
+
+/* ---------- หน้าเข้าสู่ระบบ ---------- */
+let loginMode = '';
+async function renderLogin(err) {
+  let inv = '';
+  if (S.code) {
+    try { const i = await api('inviteInfo', { code: S.code }, true); inv = '<div class="alert info">คุณได้รับเชิญเข้า <b>' + esc(i.groupName) + '</b></div>'; }
+    catch (e) { inv = '<div class="alert bad">' + esc(e.message) + '</div>'; S.code = ''; }
+  }
+  const canReg = !!S.code;
+  if (!loginMode) loginMode = canReg ? 'register' : 'login';
+  app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="tag">ช่วยกันดู ช่วยกันดัน</div>' +
+    (err ? '<div class="alert bad">' + esc(err) + '</div>' : '') + inv +
+    (S.liffOk ? '<button class="btn line block" data-act="lineBtn">เข้าสู่ระบบ' + (canReg ? ' / สมัคร' : '') + 'ด้วย LINE</button><div class="or">หรือใช้ชื่อผู้ใช้</div>' : '') +
+    (canReg ? '<div class="seg"><button data-act="mode" data-m="login" class="' + (loginMode === 'login' ? 'on' : '') + '">เข้าสู่ระบบ</button><button data-act="mode" data-m="register" class="' + (loginMode === 'register' ? 'on' : '') + '">สมัครใหม่</button></div>' : '') +
+    (loginMode === 'register' && canReg
+      ? '<form data-form="register"><label>ชื่อผู้ใช้</label><input name="username" autocomplete="username" autocapitalize="none" placeholder="a-z 0-9 _ ยาว 4–20 ตัว" required><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="new-password" placeholder="อย่างน้อย 8 ตัว" required><button class="btn pri block" style="margin-top:16px" type="submit">สมัครสมาชิก</button></form>'
+      : '<form data-form="login"><label>ชื่อผู้ใช้ หรือรหัสประจำตัว (RM-xxxxx)</label><input name="login" autocomplete="username" autocapitalize="none" required><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" required><button class="btn pri block" style="margin-top:16px" type="submit">เข้าสู่ระบบ</button></form>') +
+    (!canReg ? '<p class="hint" style="text-align:center;margin-top:18px">ยังไม่มีบัญชี? กดลิงก์บอร์ดที่แอดมินส่งให้เพื่อสมัคร</p>' : '') + '</div>';
+}
+
+function renderChangePw() {
+  const first = S.me && S.me.mustChange;
+  const hasPw = !S.me || S.me.hasPassword !== false;
+  app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="tag">' + (first ? 'ตั้งรหัสผ่านใหม่ก่อนใช้งาน' : 'เปลี่ยนรหัสผ่าน') + '</div>' +
+    '<form data-form="changePw">' + (first || !hasPw ? '' : '<label>รหัสผ่านเดิม</label><input name="oldPassword" type="password" autocomplete="current-password" required>') +
+    '<label>รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</label><input name="newPassword" type="password" autocomplete="new-password" required>' +
+    '<button class="btn pri block" style="margin-top:16px" type="submit">บันทึก</button></form>' +
+    '<button class="btn block" style="margin-top:10px" data-act="logout">ออกจากระบบ</button></div>';
+}
+
+/* ============================================================
+   สมาชิก
+   ============================================================ */
+const PLAT = { facebook: 'Facebook', instagram: 'Instagram' };
+const PROOF = {
+  auto: ['ผ่านแล้ว', 'ok'], approved: ['ผ่านแล้ว (แอดมินอนุมัติ)', 'ok'],
+  pending: ['รอแอดมินตรวจ', 'warn'], rejected: ['ไม่ผ่าน ส่งใหม่ได้', 'bad']
+};
+const proofDone = p => p === 'auto' || p === 'approved';
+
+async function renderMember(load) {
+  if (load !== false) { app.innerHTML = '<div class="center">กำลังโหลด…</div>'; S.board = await api('board'); S.me = S.board.me; }
+  if (S.tab === 'me' && !S.hist) { try { S.hist = await api('myHistory'); } catch (e) { handleErr(e); } }
+  if (S.tab === 'post') { try { const st = await api('myClipStats'); S.stats = {}; st.items.forEach(i => { S.stats[i.videoId] = i; }); } catch (e) { } }
+  let body = '';
+  if (S.tab === 'board') body = tabBoard(); else if (S.tab === 'post') body = tabPost(); else body = tabMe();
+  const nb = (t, ic, lb) => '<button data-act="tab" data-t="' + t + '" class="' + (S.tab === t ? 'on' : '') + '"><span>' + ic + '</span>' + lb + '</button>';
+  app.innerHTML = '<header class="top"><div class="brand">Reellife</div><div class="who">' + esc(S.me.username) + '<br>' + esc(S.me.memberId) + '</div></header>' +
+    '<main class="wrap">' + noticeHtml() + body + '</main><nav class="nav">' + nb('board', '🎬', 'บอร์ด') + nb('post', '➕', 'ลงลิงก์') + nb('me', '👤', 'ของฉัน') + '</nav>';
+}
+async function refresh() { try { S.board = await api('board'); S.me = S.board.me; S.hist = null; await renderMember(false); } catch (e) { handleErr(e); } }
+function noticeHtml() {
+  const n = S.me && S.me.notice;
+  return n ? '<div class="alert info"><div class="row sb"><div class="grow">' + esc(n) + '</div><button class="btn sm" data-act="dismissNotice">ปิด</button></div></div>' : '';
+}
+
+function tabBoard() {
+  const d = S.board;
+  let h = '<div class="row sb"><h1 class="page">บอร์ดที่ต้องดู</h1><button class="btn sm" data-act="refresh">รีเฟรช</button></div>' +
+    '<div class="meta">ตอนนี้ ' + esc(d.time) + ' น. · ตัดรอบ ' + esc(d.cutoff) + ' น. · กำลังรับลิงก์ของวันที่ <b>' + esc(d.post.dateThai) + '</b></div>';
+  const g = d.post.gate;
+  if (g && !g.ok) h += '<div class="alert bad">' + esc(g.msg) + '</div>';
+  if (!d.boards.length) {
+    h += '<div class="card empty">ยังไม่มีบอร์ดให้ดู<br>ลงลิงก์ของคุณก่อน แล้วบอร์ดจะเปิดให้ดู<br><br><button class="btn pri" data-act="tab" data-t="post">ไปลงลิงก์</button></div>';
+  }
+  d.boards.forEach(b => {
+    const p = b.progress; const pct = p.target ? Math.round(p.viewed * 100 / p.target) : 100;
+    const clips = b.clips.slice().sort((x, y) => proofDone(x.proof) - proofDone(y.proof));
+    h += '<div class="card"><div class="row sb"><h3>' + esc(b.name) + '</h3><span>' +
+      (b.catchUp ? '<span class="chip warn">ค้างอยู่ ทำต่อ</span>' : (b.isToday ? '<span class="chip pri">วันนี้</span>' : '<span class="chip">พรุ่งนี้</span>')) + '</span></div>' +
+      '<div class="meta">สมาชิก ' + b.members + '/' + b.cap + ' คน · ' + (b.canView ? 'ดูได้ถึง ' + esc(b.viewUntil) + ' น.' : '<b>ปิดการดูแล้ว</b>') + '</div>' +
+      '<div class="row sb"><b>ผ่านแล้ว ' + p.viewed + '/' + p.target + ' คลิป</b>' + (p.missing === 0 && p.target > 0 ? '<span class="chip ok">ครบแล้ว ✓</span>' : '') + '</div><div class="prog"><i style="width:' + pct + '%"></i></div>';
+    if (!clips.length) h += '<div class="empty" style="padding:14px">ยังไม่มีคลิปให้ดู</div>';
+    clips.forEach(c => { h += clipHtml(c, b); });
+    h += '</div>';
+  });
+  return h;
+}
+function clipHtml(c, b) {
+  const done = proofDone(c.proof); const pf = PROOF[c.proof];
+  const can = b.canView;
+  return '<div class="clip' + (done ? ' done' : '') + '"><div class="row sb"><span class="chip ' + (c.isAdmin ? 'pri' : '') + '">' + esc(c.isAdmin ? 'Supporter' : c.memberId) + '</span><span class="chip">' + esc(PLAT[c.platform] || c.platform) + '</span></div>' +
+    '<div class="name" style="margin-top:6px">' + esc(c.productName) + '</div>' +
+    '<div class="sub">กดดูแล้ว ' + c.clicks + ' ครั้ง ' + (pf ? '· <span class="chip ' + pf[1] + '">' + pf[0] + '</span>' : '') + '</div>' +
+    '<div class="row">' +
+    '<button class="btn sm pri" data-act="open" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '"' + (can ? '' : ' disabled') + '>เปิดคลิป</button>' +
+    '<button class="btn sm" data-act="copyLink" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '"' + (can ? '' : ' disabled') + '>คัดลอกลิงก์</button>' +
+    (!done && c.proof !== 'pending' ? '<button class="btn sm" data-act="proofForm" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '" data-name="' + esc(c.productName) + '"' + (c.clicks > 0 ? '' : ' disabled title="กดเปิดคลิปก่อน"') + '>ส่งหลักฐาน</button>' : '') +
+    '</div></div>';
+}
+
+function tabPost() {
+  const d = S.board; const p = d.post; let h = '<h1 class="page">ลงลิงก์ของฉัน</h1>';
+  h += '<div class="card"><h3>ลงลิงก์ของวันที่ ' + esc(p.dateThai) + '</h3><div class="meta">ลงแล้ว ' + p.count + '/' + p.maxPosts + ' ลิงก์' + (p.target ? ' · บอร์ด: ' + esc(p.target.name) + (p.target.free != null ? ' (ว่าง ' + p.target.free + ' ที่)' : '') : '') + '</div>';
+  if (p.canPost) {
+    h += '<form data-form="post"><label>ลิงก์ Reel (Facebook / Instagram)</label><input name="url" inputmode="url" autocapitalize="none" placeholder="https://www.facebook.com/reel/..." required>' +
+      '<label>ชื่อสินค้า (คัดลอกจากตะกร้า Shopee)</label><textarea name="productName" placeholder="วางชื่อสินค้าตรงนี้" required></textarea>' +
+      '<div class="hint">ต้องเป็นชื่อสินค้าที่คัดลอกมาจริง เพื่อนจะใช้ชื่อนี้ตรวจหลักฐาน</div><button class="btn pri block" style="margin-top:14px" type="submit">ลงลิงก์</button></form>';
+  } else {
+    let why = 'ตอนนี้ยังลงลิงก์ไม่ได้';
+    if (!p.open) why = 'แอดมินปิดรับลิงก์ชั่วคราว';
+    else if (p.gate && !p.gate.ok) why = p.gate.msg;
+    else if (p.count >= p.maxPosts) why = 'ลงครบ ' + p.maxPosts + ' ลิงก์ของวันนี้แล้ว';
+    else if (!p.target) why = 'บอร์ดของคุณเต็มหรือปิดรับ ขอลิงก์บอร์ดอื่นจากแอดมิน';
+    h += '<div class="alert bad">' + esc(why) + '</div>' + (p.gate && p.gate.code === 'GATE' ? '<button class="btn pri" data-act="tab" data-t="board">ไปส่งหลักฐานที่บอร์ด</button>' : '');
+  }
+  h += '</div><h3 style="margin:16px 4px 8px">ลิงก์ที่ฉันลงไว้</h3>';
+  if (!d.myPosts.length) h += '<div class="card empty">ยังไม่ได้ลงลิงก์</div>';
+  d.myPosts.forEach(v => {
+    const st = S.stats[v.videoId];
+    h += '<div class="card"><div class="row sb"><span class="chip">' + esc(v.dateThai) + '</span><span class="chip ' + (v.status === 'active' ? 'ok' : 'bad') + '">' + (v.status === 'active' ? 'เปิดอยู่' : esc(v.status)) + '</span></div>' +
+      '<div class="name" style="font-weight:600;margin-top:6px;word-break:break-word">' + esc(v.productName) + '</div>' +
+      '<div class="sub meta">' + esc(v.boardName) + ' · ' + esc(PLAT[v.platform] || v.platform) + (st ? ' · มีคนดูแล้ว ' + st.viewers + '/' + st.audience + ' คน' : '') + '</div>' +
+      '<div class="linkbox">' + esc(v.url) + '</div>' +
+      (v.canEdit ? '<button class="btn sm" data-act="editForm" data-id="' + esc(v.videoId) + '" data-date="' + esc(v.date) + '" data-name="' + esc(v.productName) + '" data-url="' + esc(v.url) + '" data-eurl="' + (v.canEditUrl ? '1' : '') + '">แก้ไข</button>' : '<span class="hint">เลยเวลาแก้ไขแล้ว</span>') + '</div>';
+  });
+  return h;
+}
+
+function tabMe() {
+  const me = S.me; const hs = S.hist; let h = '<h1 class="page">ของฉัน</h1>';
+  h += '<div class="card"><h3>' + esc(me.username) + '</h3><div class="meta">รหัสประจำตัว <span class="code">' + esc(me.memberId) + '</span> · บอร์ดปัจจุบัน ' + esc(me.groupName || '-') + '</div>' +
+    '<div class="row">' + (me.lineLinked ? '<span class="chip ok">ผูก LINE แล้ว</span>' : (S.liffOk ? '<button class="btn sm line" data-act="linkLine">ผูกบัญชี LINE</button>' : '')) + '</div></div>';
+  if (hs && hs.lockUntil) h += '<div class="alert bad">ถูกล็อกการลงลิงก์ถึงวันที่ ' + esc(hs.lockUntil) + '</div>';
+  h += '<div class="card"><h3>ผลย้อนหลัง 14 วัน</h3>';
+  if (!hs || !hs.days.length) h += '<div class="empty" style="padding:12px">ยังไม่มีประวัติ</div>';
+  else h += '<div class="scroll"><table class="tbl"><tr><th>วันที่</th><th>บอร์ด</th><th class="n">ดู</th><th class="n">ลง</th><th>ผล</th></tr>' +
+    hs.days.map(r => '<tr><td>' + esc(r.dateThai) + (r.live ? ' <span class="chip pri">วันนี้</span>' : '') + '</td><td>' + esc(r.groupName) + '</td><td class="n">' + r.viewed + '/' + r.target + '</td><td class="n">' + r.posts + '</td><td><span class="chip ' + stClass(r.status) + '">' + esc(r.status) + '</span></td></tr>').join('') + '</table></div>';
+  h += '</div><div class="card"><h3>เข้าบอร์ดอื่น</h3><form data-form="joinCode"><label>รหัสเชิญ 6 ตัว</label><input name="code" autocapitalize="characters" maxlength="6" placeholder="เช่น AB23CD" required><div class="hint">ย้ายบอร์ดได้วันละ 1 บอร์ด ถ้าลงลิงก์ของรอบนี้แล้วต้องรอรอบถัดไป</div><button class="btn block" style="margin-top:10px" type="submit">เข้าบอร์ด</button></form></div>' +
+    '<div class="card"><h3>บัญชี</h3><div class="row"><button class="btn" data-act="goChangePw">' + (me.hasPassword ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน') + '</button><button class="btn danger" data-act="logout">ออกจากระบบ</button></div></div>';
+  return h;
+}
+const stClass = s => s === 'ผ่านเกณฑ์' ? 'ok' : (s === 'ส่งงานไม่ครบ' || s === 'ยังไม่ลงคลิป' ? 'warn' : 'bad');
+
+/* ============================================================
+   แอดมิน
+   ============================================================ */
+const ATABS = [['a_overview', 'ภาพรวม'], ['a_boards', 'บอร์ด/คลิป'], ['a_post', 'ลงคลิปแอดมิน'], ['a_proofs', 'หลักฐาน'], ['a_members', 'สมาชิก'], ['a_groups', 'กลุ่ม/ลิงก์เชิญ'], ['a_settings', 'ตั้งค่า'], ['a_log', 'บันทึก'], ['a_me', 'บัญชี']];
+async function renderAdmin() {
+  app.innerHTML = '<header class="top"><div class="brand">Reellife · แอดมิน</div><div class="who">' + esc(S.me.username) + '</div></header>' +
+    '<div class="tabs">' + ATABS.map(t => '<button data-act="tab" data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' +
+    '<main class="wrap wide" id="abody"><div class="center">กำลังโหลด…</div></main>';
+  const fn = { a_overview: aOverview, a_boards: aBoards, a_post: aPost, a_proofs: aProofs, a_members: aMembers, a_groups: aGroups, a_settings: aSettings, a_log: aLog, a_me: aMe }[S.tab];
+  try { const h = await fn(); const el = document.getElementById('abody'); if (el) el.innerHTML = h; } catch (e) { handleErr(e); const el = document.getElementById('abody'); if (el) el.innerHTML = '<div class="alert bad">' + esc(e.message) + '</div>'; }
+}
+const dateIn = (v, ch) => '<input type="date" value="' + esc(v) + '" data-change="' + ch + '" style="width:auto">';
+
+async function aOverview() {
+  const d = await api('adminOverview', { date: S.adate }); S.adate = d.date;
+  let h = '<div class="row sb"><h1 class="page">ภาพรวมวันที่ ' + esc(d.dateThai) + '</h1>' + dateIn(d.date, 'adate') + '</div>' +
+    '<div class="meta">เวลา ' + esc(d.time) + ' น. · กำลังรับลิงก์ของวันที่ ' + esc(d.postDateThai) + '</div>' +
+    '<div class="grid" style="margin-bottom:12px"><div class="stat"><b>' + d.pendingProofs + '</b><span>หลักฐานรอตรวจ</span></div><div class="stat"><b>' + d.selected.members + '</b><span>สมาชิกวันนี้</span></div><div class="stat"><b>' + d.selected.posted + '</b><span>ลงลิงก์แล้ว</span></div><div class="stat"><b>' + d.selected.pass + '</b><span>ผ่านเกณฑ์</span></div></div>' +
+    '<div class="card"><h3>แยกตามบอร์ด</h3><div class="scroll"><table class="tbl"><tr><th>บอร์ด</th><th class="n">สมาชิก</th><th class="n">ลงแล้ว</th><th class="n">ผ่าน</th><th class="n">ไม่ครบ</th><th class="n">ไม่ช่วย</th><th class="n">ยังไม่ลง</th><th class="n">ไม่เข้า</th><th class="n">ล็อก</th><th class="n">คลิป</th><th class="n">คลิก</th></tr>' +
+    d.table.map(t => '<tr><td>' + esc(t.name) + '</td><td class="n">' + t.members + '</td><td class="n">' + t.posted + '</td><td class="n">' + t.pass + '</td><td class="n">' + t.under + '</td><td class="n">' + t.nohelp + '</td><td class="n">' + t.nopost + '</td><td class="n">' + t.absent + '</td><td class="n">' + t.locked + '</td><td class="n">' + t.clips + '</td><td class="n">' + t.clicks + '</td></tr>').join('') + '</table></div></div>';
+  h += '<div class="card"><h3>คลิปที่คนดูน้อยสุด</h3>' + (d.least.length ? '<div class="scroll"><table class="tbl"><tr><th>เจ้าของ</th><th>สินค้า</th><th>บอร์ด</th><th class="n">ดู</th></tr>' + d.least.map(v => '<tr><td>' + esc(v.memberId) + '</td><td>' + esc(v.productName) + '</td><td>' + esc(v.board) + '</td><td class="n">' + v.unique + '/' + v.audience + '</td></tr>').join('') + '</table></div>' : '<div class="empty">ยังไม่มีข้อมูล</div>') + '</div>';
+  return h;
+}
+
+async function aBoards() {
+  const d = await api('adminBoards', { date: S.adate }); S.adate = d.date; const live = d.date === d.postDate;
+  let h = '<div class="row sb"><h1 class="page">บอร์ดและคลิป · ' + esc(d.dateThai) + '</h1>' + dateIn(d.date, 'adate') + '</div>';
+  if (live) h += '<div class="card"><h3>ควบคุมบอร์ดที่เปิดรับลิงก์ (ทุกบอร์ด)</h3><div class="row"><button class="btn sm danger" data-act="bctl" data-op="close" data-scope="all">ปิดรับทั้งหมด</button><button class="btn sm" data-act="bctl" data-op="reopen" data-scope="all">เปิดรับทั้งหมด</button><button class="btn sm" data-act="bcap" data-scope="all">ตั้งจำนวนคนต่อบอร์ด</button></div></div>';
+  d.boards.forEach(b => {
+    h += '<div class="card"><div class="row sb"><h3>' + esc(b.name) + '</h3><span>' + (b.closed ? '<span class="chip bad">ปิดรับ</span>' : '<span class="chip ok">เปิดรับ</span>') + '</span></div><div class="meta">สมาชิก ' + b.members + '/' + b.cap + ' · ดูได้ถึง ' + esc(b.viewUntil) + ' น.</div>' +
+      '<div class="row" style="margin-bottom:8px">' + (live ? '<button class="btn sm" data-act="bctl" data-op="' + (b.closed ? 'reopen' : 'close') + '" data-scope="group" data-gid="' + esc(b.groupId) + '">' + (b.closed ? 'เปิดรับ' : 'ปิดรับ') + '</button><button class="btn sm" data-act="bcap" data-scope="group" data-gid="' + esc(b.groupId) + '">ตั้งจำนวนคน</button>' : '') + '<button class="btn sm danger" data-act="delBoard" data-id="' + esc(b.boardId) + '" data-date="' + esc(d.dateThai) + '">ลบบอร์ด</button></div>' +
+      videoTable(b.clips, d.date) + '</div>';
+  });
+  h += '<div class="card"><h3>คลิปแอดมิน (Supporter)</h3>' + videoTable(d.adminClips, d.date, true) + '</div>';
+  return h;
+}
+function videoTable(list, date, scoped) {
+  if (!list.length) return '<div class="empty" style="padding:12px">ไม่มีคลิป</div>';
+  return '<div class="scroll"><table class="tbl"><tr><th>เจ้าของ' + (scoped ? '/ขอบเขต' : '') + '</th><th>สินค้า</th><th class="n">ดู (ไม่ซ้ำ/ทั้งหมด)</th><th class="n">ยังไม่ดู</th><th>สถานะ</th><th></th></tr>' +
+    list.map(v => '<tr><td>' + esc(v.memberId) + (scoped ? '<br><span class="hint">' + esc(v.scope) + '</span>' : '') + '</td><td style="min-width:160px">' + esc(v.productName) + '<br><a href="' + esc(v.url) + '" target="_blank" rel="noopener" class="hint">เปิดลิงก์</a></td><td class="n">' + v.unique + '/' + v.adjusted + '</td><td class="n">' + v.notYet + '</td><td><span class="chip ' + (v.status === 'active' ? 'ok' : (v.status === 'paused' ? 'warn' : 'bad')) + '">' + esc(v.status) + '</span></td><td style="white-space:nowrap">' +
+      (v.status === 'active' ? '<button class="btn sm" data-act="vstat" data-id="' + esc(v.videoId) + '" data-date="' + esc(date) + '" data-st="paused">พัก</button> ' : '<button class="btn sm" data-act="vstat" data-id="' + esc(v.videoId) + '" data-date="' + esc(date) + '" data-st="active">เปิด</button> ') +
+      '<button class="btn sm" data-act="vadj" data-id="' + esc(v.videoId) + '" data-date="' + esc(date) + '">ปรับยอด</button> <button class="btn sm danger" data-act="vstat" data-id="' + esc(v.videoId) + '" data-date="' + esc(date) + '" data-st="deleted" data-confirm="ลบคลิปนี้?">ลบ</button></td></tr>').join('') + '</table></div>';
+}
+
+async function aPost() {
+  const [me, g] = await Promise.all([api('me'), api('adminGroups')]);
+  const t = me.today, n = addDay(t, 1);
+  return '<h1 class="page">ลงคลิปแอดมิน (Supporter)</h1><div class="card"><form data-form="adminPost"><label>ลิงก์ Reel</label><input name="url" inputmode="url" autocapitalize="none" required><label>ชื่อสินค้า</label><textarea name="productName" required></textarea>' +
+    '<label>แสดงที่บอร์ด</label><select name="groupId"><option value="*">ทุกบอร์ด</option>' + g.items.filter(x => x.status === 'active').map(x => '<option value="' + esc(x.groupId) + '">' + esc(x.name) + '</option>').join('') + '</select>' +
+    '<label>สำหรับบอร์ดวันที่</label><select name="date"><option value="' + me.postDate + '">' + (me.postDate === t ? 'วันนี้' : 'พรุ่งนี้') + ' (รอบที่เปิดรับ) · ' + esc(me.postDate) + '</option><option value="' + (me.postDate === t ? n : t) + '">' + (me.postDate === t ? 'พรุ่งนี้ · ' + n : 'วันนี้ · ' + t) + '</option></select>' +
+    '<button class="btn pri block" style="margin-top:14px" type="submit">ลงคลิป</button></form></div>';
+}
+
+async function aProofs() {
+  const st = S.pfilter || 'pending'; const d = await api('adminProofs', { status: st });
+  let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><select data-change="pfilter" style="width:auto"><option value="pending"' + (st === 'pending' ? ' selected' : '') + '>รอตรวจ</option><option value="all"' + (st === 'all' ? ' selected' : '') + '>ทั้งหมด (2 วันล่าสุด)</option></select></div>';
+  if (!d.items.length) return h + '<div class="card empty">ไม่มีรายการ</div>';
+  d.items.forEach(p => {
+    h += '<div class="card"><div class="row sb"><span class="chip">' + esc(p.memberId) + ' → คลิปของ ' + esc(p.owner || '-') + '</span><span class="chip ' + (p.status === 'pending' ? 'warn' : (p.status === 'rejected' ? 'bad' : 'ok')) + '">' + esc(p.label) + '</span></div>' +
+      '<div class="meta">' + esc(p.ts) + ' · คะแนนความคล้าย ' + esc(p.score) + '</div>' +
+      '<div class="hint">ชื่อที่ถูกต้อง</div><div class="linkbox" style="margin-top:2px">' + esc(p.expected) + '</div><div class="hint">ที่สมาชิกส่งมา</div><div class="linkbox" style="margin-top:2px">' + esc(p.text) + '</div>' +
+      '<div class="row"><button class="btn sm pri" data-act="decide" data-id="' + esc(p.proofId) + '" data-ok="1">อนุมัติ</button><button class="btn sm danger" data-act="decide" data-id="' + esc(p.proofId) + '" data-ok="">ไม่ผ่าน</button></div></div>';
+  });
+  return h;
+}
+
+async function aMembers() {
+  const f = S.mfilter || { groupId: '', status: '', q: '' };
+  const [g, d] = await Promise.all([api('adminGroups'), api('adminMembers', f)]); S.groups = g.items;
+  let h = '<h1 class="page">สมาชิก</h1><form class="card row" data-form="mfilter"><select name="groupId" style="width:auto"><option value="">ทุกบอร์ด</option>' + g.items.map(x => '<option value="' + esc(x.groupId) + '"' + (f.groupId === x.groupId ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
+    '<select name="status" style="width:auto"><option value="">ทุกสถานะ</option><option value="active"' + (f.status === 'active' ? ' selected' : '') + '>ใช้งาน</option><option value="suspended"' + (f.status === 'suspended' ? ' selected' : '') + '>ระงับ</option></select>' +
+    '<input name="q" value="' + esc(f.q) + '" placeholder="ค้นหาชื่อ / รหัส" style="flex:1;min-width:140px"><button class="btn pri" type="submit">ค้นหา</button></form>' +
+    '<div class="meta">พบ ' + d.items.length + ' คน</div>';
+  d.items.forEach(m => {
+    h += '<div class="card"><div class="row sb"><div><b>' + esc(m.username) + '</b> <span class="code">' + esc(m.memberId) + '</span></div><span class="chip ' + (m.status === 'active' ? 'ok' : 'bad') + '">' + (m.status === 'active' ? 'ใช้งาน' : esc(m.status)) + '</span></div>' +
+      '<div class="meta">' + esc(m.groupName || '-') + (m.line ? ' · LINE' : '') + (m.locked ? ' · <b>ล็อกบัญชีชั่วคราว</b>' : '') + (m.postLockUntil ? ' · ล็อกลงลิงก์ถึง ' + esc(m.postLockUntil) : '') + '</div>' +
+      '<div class="row"><button class="btn sm" data-act="mreset" data-uid="' + esc(m.uid) + '" data-name="' + esc(m.username) + '">รีเซ็ตรหัส</button><button class="btn sm" data-act="mmove" data-uid="' + esc(m.uid) + '" data-name="' + esc(m.username) + '">ย้ายบอร์ด</button>' +
+      (m.postLockUntil ? '<button class="btn sm" data-act="munlock" data-uid="' + esc(m.uid) + '">ปลดล็อกลงลิงก์</button>' : '') +
+      '<button class="btn sm ' + (m.status === 'active' ? 'danger' : '') + '" data-act="mstatus" data-uid="' + esc(m.uid) + '" data-st="' + (m.status === 'active' ? 'suspended' : 'active') + '" data-confirm="' + (m.status === 'active' ? 'ระงับบัญชีนี้?' : '') + '">' + (m.status === 'active' ? 'ระงับ' : 'เปิดใช้') + '</button></div></div>';
+  });
+  return h;
+}
+
+function inviteLinks(g, siteUrl, liffId) {
+  const base = (siteUrl || (location.origin + location.pathname)).split('?')[0];
+  return { web: base + '?code=' + g.inviteCode, liff: liffId ? 'https://liff.line.me/' + liffId + '?code=' + g.inviteCode : '' };
+}
+async function aGroups() {
+  const d = await api('adminGroups'); S.groups = d.items; S.siteUrl = d.siteUrl; S.liffId = d.liffId;
+  let h = '<div class="row sb"><h1 class="page">กลุ่ม / ลิงก์เชิญ</h1><button class="btn pri" data-act="gcreate">+ สร้างบอร์ดใหม่</button></div>';
+  d.items.forEach(g => {
+    const l = inviteLinks(g, d.siteUrl, d.liffId); const main = l.liff || l.web;
+    h += '<div class="card"><div class="row sb"><h3>' + esc(g.name) + '</h3><span class="chip ' + (g.status === 'active' ? 'ok' : '') + '">' + esc(g.status) + '</span></div><div class="meta">สมาชิก ' + g.members + ' คน · รหัสเชิญ <span class="code">' + esc(g.inviteCode) + '</span></div>' +
+      '<div class="linkbox">' + esc(main) + '</div><div class="row"><button class="btn sm pri" data-act="copyText" data-text="' + esc(main) + '">คัดลอกลิงก์เชิญ' + (l.liff ? ' (LINE)' : '') + '</button>' + (l.liff ? '<button class="btn sm" data-act="copyText" data-text="' + esc(l.web) + '">ลิงก์เว็บ</button>' : '') +
+      '<button class="btn sm" data-act="grename" data-gid="' + esc(g.groupId) + '" data-name="' + esc(g.name) + '">เปลี่ยนชื่อ</button><button class="btn sm danger" data-act="grotate" data-gid="' + esc(g.groupId) + '">สร้างรหัสใหม่</button></div></div>';
+  });
+  if (!S.cfg.liffId) h += '<div class="alert">ยังไม่ได้ตั้ง LIFF ID ที่แท็บตั้งค่า ลิงก์ด้านบนเป็นลิงก์เว็บธรรมดา</div>';
+  return h;
+}
+
+const SET_FIELDS = [
+  ['postUntil', 'เวลาตัดรอบ (HH:mm)', 'ก่อนเวลานี้ลงลิงก์ของวันนี้ หลังเวลานี้ลงของพรุ่งนี้'], ['viewUntil', 'ดูบอร์ดของวันนี้ได้ถึง (HH:mm)', ''],
+  ['maxMembers', 'จำนวนคนสูงสุดต่อบอร์ด', ''], ['maxPostsPerDay', 'ลงลิงก์ได้ต่อวัน (ต่อคน)', ''], ['adminClipsPerDay', 'คลิป Supporter ต่อวัน', ''],
+  ['proofSimilarity', 'ความคล้ายของชื่อสินค้าที่ผ่านอัตโนมัติ (0–1)', 'ค่า 0.8 = ต้องคล้ายอย่างน้อย 80%'], ['shortNameWarn', 'เตือนถ้าชื่อสินค้าสั้นกว่า (ตัวอักษร)', ''],
+  ['siteUrl', 'URL หน้าเว็บนี้ (https://...)', 'ใช้สร้างลิงก์เชิญ'], ['liffId', 'LIFF ID', ''], ['lineChannelId', 'LINE Channel ID', '']];
+async function aSettings() {
+  const d = await api('adminSettings'); const s = d.settings;
+  return '<h1 class="page">ตั้งค่า</h1><div class="card"><form data-form="settings">' + SET_FIELDS.map(f => '<label>' + f[1] + '</label><input name="' + f[0] + '" value="' + esc(s[f[0]]) + '">' + (f[2] ? '<div class="hint">' + f[2] + '</div>' : '')).join('') + '<button class="btn pri block" style="margin-top:16px" type="submit">บันทึก</button></form></div>';
+}
+async function aLog() {
+  const d = await api('adminBoardLog');
+  return '<h1 class="page">บันทึกการทำงานแอดมิน</h1><div class="card"><div class="scroll"><table class="tbl"><tr><th>เวลา</th><th>โดย</th><th>การกระทำ</th><th>รายละเอียด</th></tr>' + d.items.map(r => '<tr><td style="white-space:nowrap">' + esc(r.ts) + '</td><td>' + esc(r.by) + '</td><td>' + esc(r.action) + '</td><td style="word-break:break-all">' + esc(r.detail) + '</td></tr>').join('') + '</table></div></div>';
+}
+async function aMe() {
+  return '<h1 class="page">บัญชี</h1><div class="card"><div class="row"><button class="btn" data-act="goChangePw">เปลี่ยนรหัสผ่าน</button><button class="btn danger" data-act="logout">ออกจากระบบ</button></div></div>';
+}
+
+/* ============================================================
+   ตัวจัดการปุ่ม / ฟอร์ม
+   ============================================================ */
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('คัดลอกแล้ว'); }
+  catch (e) { openModal('<h3>คัดลอกข้อความนี้</h3><div class="linkbox">' + esc(t) + '</div><button class="btn block" data-act="close">ปิด</button>'); }
+}
+function showAdminTab() { renderAdmin(); }
+async function goTab(t) { S.tab = t; window.scrollTo(0, 0); if (t.indexOf('a_') === 0) renderAdmin(); else { S.hist = t === 'me' ? null : S.hist; await renderMember(false); } }
+
+const ACT = {
+  bgclose: (d, el, e) => { if (e.target === el) closeModal(); },
+  close: () => closeModal(),
+  tab: d => goTab(d.t),
+  mode: d => { loginMode = d.m; renderLogin(); },
+  lineBtn: () => { if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else doLineLogin(); },
+  refresh: () => refresh(),
+  logout: () => logout(),
+  goChangePw: () => { S.me.mustChange = false; renderChangePw(); },
+  dismissNotice: async () => { await api('dismissNotice'); S.me.notice = ''; await renderMember(false); },
+  linkLine: () => { sessionStorage.setItem('linkLine', '1'); if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else location.reload(); },
+  open: async d => {
+    const w = window.open('', '_blank');
+    try { const r = await api('openClip', { videoId: d.id, date: d.date }); if (w) w.location.href = r.url; else openModal('<h3>เปิดคลิป</h3><p>เบราว์เซอร์บล็อกหน้าต่างใหม่ กดลิงก์นี้เพื่อเปิด</p><a class="btn pri block" target="_blank" rel="noopener" href="' + esc(r.url) + '">เปิดคลิป</a><button class="btn block" style="margin-top:8px" data-act="close">ปิด</button>'); await refresh(); }
+    catch (e) { if (w) w.close(); throw e; }
+  },
+  copyLink: async d => { const r = await api('openClip', { videoId: d.id, date: d.date, channel: 'copy' }); await copyText(r.url); await refresh(); },
+  proofForm: d => openModal('<h3>ส่งหลักฐาน</h3><p class="meta">เปิดคลิปแล้วหาสินค้าในตะกร้า Shopee ของคลิปนั้น คัดลอกชื่อสินค้ามาวาง</p><div class="hint">ชื่อสินค้าของคลิปนี้</div><div class="linkbox" style="margin-top:2px">' + esc(d.name) + '</div>' +
+    '<form data-form="proof"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><label>ชื่อสินค้าที่คัดลอกจากตะกร้า</label><textarea name="text" required></textarea><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">ส่งหลักฐาน</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+  editForm: d => openModal('<h3>แก้ไขลิงก์</h3><form data-form="edit"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><input type="hidden" name="origUrl" value="' + esc(d.url) + '">' +
+    '<label>ชื่อสินค้า</label><textarea name="productName" required>' + esc(d.name) + '</textarea>' + (d.eurl ? '<label>ลิงก์ Reel</label><input name="url" value="' + esc(d.url) + '">' : '<div class="hint">มีคนกดดูแล้ว จึงแก้ลิงก์ไม่ได้</div>') +
+    '<div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">บันทึก</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+
+  /* แอดมิน */
+  bctl: async d => { if (d.op === 'close' && !confirm('ปิดรับลิงก์?')) return; const r = await api('adminBoardControl', { op: d.op, scope: d.scope, groupId: d.gid || '' }); toast('อัปเดต ' + r.updated + ' บอร์ด'); renderAdmin(); },
+  bcap: d => openModal('<h3>จำนวนคนสูงสุดต่อบอร์ด</h3><form data-form="bcap"><input type="hidden" name="scope" value="' + esc(d.scope) + '"><input type="hidden" name="groupId" value="' + esc(d.gid || '') + '"><label>จำนวนคน (2–500)</label><input name="maxMembers" inputmode="numeric" required><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">บันทึก</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+  delBoard: d => openModal('<h3>ลบบอร์ด</h3><p>คลิปทั้งหมดในบอร์ดนี้จะถูกลบ ย้อนกลับไม่ได้<br>พิมพ์วันที่ <b>' + esc(d.date) + '</b> เพื่อยืนยัน</p><form data-form="delBoard"><input type="hidden" name="boardId" value="' + esc(d.id) + '"><input name="confirm" placeholder="' + esc(d.date) + '" required><div class="row" style="margin-top:12px"><button class="btn danger grow" type="submit">ลบบอร์ด</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+  vstat: async d => { if (d.confirm && !confirm(d.confirm)) return; await api('adminSetVideoStatus', { videoId: d.id, date: d.date, status: d.st }); toast('อัปเดตแล้ว'); renderAdmin(); },
+  vadj: d => openModal('<h3>ปรับยอดคลิก</h3><form data-form="adj"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><label>จำนวนที่ปรับ (บวกหรือลบ)</label><input name="delta" inputmode="numeric" placeholder="เช่น 5 หรือ -3" required><label>เหตุผล</label><input name="reason" required><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">บันทึก</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+  decide: async d => { await api('adminDecideProof', { proofId: d.id, approve: !!d.ok }); toast(d.ok ? 'อนุมัติแล้ว' : 'ไม่ผ่านแล้ว'); renderAdmin(); },
+  mreset: async d => { if (!confirm('รีเซ็ตรหัสของ ' + d.name + '?')) return; const r = await api('adminResetPassword', { uid: d.uid }); openModal('<h3>รหัสผ่านชั่วคราว</h3><p>ของ ' + esc(r.username) + ' (' + esc(r.memberId) + ')<br>ส่งให้สมาชิก เขาจะถูกบังคับตั้งรหัสใหม่ตอนเข้าครั้งแรก</p><div class="linkbox"><b>' + esc(r.tempPassword) + '</b></div><button class="btn block" data-act="close">ปิด</button>'); },
+  mmove: d => openModal('<h3>ย้ายบอร์ด: ' + esc(d.name) + '</h3><form data-form="mmove"><input type="hidden" name="uid" value="' + esc(d.uid) + '"><label>ย้ายไป</label><select name="groupId">' + (S.groups || []).filter(g => g.status === 'active').map(g => '<option value="' + esc(g.groupId) + '">' + esc(g.name) + '</option>').join('') + '</select><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">ย้าย</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+  munlock: async d => { const r = await api('adminUnlockMember', { uid: d.uid }); toast('ปลดล็อกตั้งแต่รอบ ' + r.postDateThai); renderAdmin(); },
+  mstatus: async d => { if (d.confirm && !confirm(d.confirm)) return; await api('adminSetMemberStatus', { uid: d.uid, status: d.st }); toast('อัปเดตแล้ว'); renderAdmin(); },
+  gcreate: () => openModal('<h3>สร้างบอร์ดใหม่</h3><form data-form="gcreate"><label>ชื่อบอร์ด</label><input name="name" maxlength="40" placeholder="เช่น บอร์ด 9"><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">สร้าง</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+  grename: d => openModal('<h3>เปลี่ยนชื่อบอร์ด</h3><form data-form="grename"><input type="hidden" name="groupId" value="' + esc(d.gid) + '"><input name="name" maxlength="40" value="' + esc(d.name) + '" required><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">บันทึก</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+  grotate: async d => { if (!confirm('สร้างรหัสเชิญใหม่? ลิงก์เก่าจะใช้ไม่ได้')) return; await api('adminRotateInvite', { groupId: d.gid }); toast('สร้างรหัสใหม่แล้ว'); renderAdmin(); },
+  copyText: d => copyText(d.text)
+};
+
+const CHG = {
+  adate: v => { S.adate = v; renderAdmin(); },
+  pfilter: v => { S.pfilter = v; renderAdmin(); }
+};
+
+const FORM = {
+  login: async f => { const d = await api('login', { login: f.login, password: f.password }, true); localStorage.setItem('token', d.token); S.me = d.me; if (S.code && d.me.role === 'member' && !d.me.mustChange) { try { const j = await api('joinBoard', { code: S.code }); S.me = j.me; toast(j.msg); } catch (e) { toast(e.message, true); } } cleanUrl(); S.hist = null; enter(); },
+  register: async f => { const d = await api('register', { code: S.code, username: f.username, password: f.password }, true); localStorage.setItem('token', d.token); S.me = d.me; toast('สมัครสำเร็จ รหัสของคุณคือ ' + d.memberId); cleanUrl(); enter(); },
+  changePw: async f => { const first = S.me && S.me.mustChange; await api('changePassword', { oldPassword: f.oldPassword || '', newPassword: f.newPassword }); toast('บันทึกรหัสผ่านแล้ว'); const d = await api('me'); S.me = d.me; enter(); },
+  joinCode: async f => { const r = await api('joinBoard', { code: String(f.code).toUpperCase().trim() }); toast(r.msg); S.me = r.me; await refresh(); },
+  post: async (f, form) => { const r = await api('postClip', { url: f.url, productName: f.productName }); toast('ลงลิงก์แล้ว · ' + r.boardName); if (r.warning) setTimeout(() => toast(r.warning, true), 2800); await refresh(); },
+  proof: async f => { const r = await api('submitProof', { videoId: f.videoId, date: f.date, text: f.text }); closeModal(); toast(r.status === 'auto' ? 'ผ่านอัตโนมัติ ✓' : 'ส่งแล้ว รอแอดมินตรวจ'); await refresh(); },
+  edit: async f => { const p = { videoId: f.videoId, date: f.date, productName: f.productName }; if (f.url && f.url !== f.origUrl) p.url = f.url; await api('editClip', p); closeModal(); toast('บันทึกแล้ว'); await refresh(); },
+  adminPost: async (f, form) => { const r = await api('adminPost', { url: f.url, productName: f.productName, groupId: f.groupId, date: f.date }); toast('ลงแล้ว (' + r.scope + ') เหลือโควตา ' + r.left); form.reset(); },
+  bcap: async f => { await api('adminBoardControl', { op: 'set', scope: f.scope, groupId: f.groupId, maxMembers: f.maxMembers }); closeModal(); toast('บันทึกแล้ว'); renderAdmin(); },
+  delBoard: async f => { const r = await api('adminDeleteBoard', { boardId: f.boardId, confirm: f.confirm }); closeModal(); toast('ลบแล้ว (คลิป ' + r.clipsRemoved + ')'); renderAdmin(); },
+  adj: async f => { await api('adminAdjust', { videoId: f.videoId, date: f.date, delta: f.delta, reason: f.reason }); closeModal(); toast('ปรับยอดแล้ว'); renderAdmin(); },
+  mfilter: async f => { S.mfilter = { groupId: f.groupId, status: f.status, q: f.q }; renderAdmin(); },
+  mmove: async f => { await api('adminMoveMember', { uid: f.uid, groupId: f.groupId }); closeModal(); toast('ย้ายแล้ว'); renderAdmin(); },
+  gcreate: async f => { await api('adminCreateGroup', { name: f.name }); closeModal(); toast('สร้างบอร์ดแล้ว'); renderAdmin(); },
+  grename: async f => { await api('adminRenameGroup', { groupId: f.groupId, name: f.name }); closeModal(); toast('เปลี่ยนชื่อแล้ว'); renderAdmin(); },
+  settings: async f => { const r = await api('adminSaveSettings', { settings: f }); const n = Object.keys(r.changed).length; toast(n ? 'บันทึกแล้ว ' + n + ' รายการ' : 'ไม่มีการเปลี่ยนแปลง'); if (r.changed.liffId !== undefined) toast('เปลี่ยน LIFF ID แล้ว โหลดหน้าใหม่เพื่อใช้ค่าใหม่'); }
+};
+
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
+  const fn = ACT[el.dataset.act]; if (!fn) return;
+  e.preventDefault();
+  try { await fn(el.dataset, el, e); } catch (err) { handleErr(err); }
+});
+document.addEventListener('change', e => {
+  const el = e.target.closest('[data-change]'); if (!el) return;
+  const fn = CHG[el.dataset.change]; if (fn) fn(el.value, el);
+});
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('form[data-form]'); if (!f) return;
+  e.preventDefault();
+  const fn = FORM[f.dataset.form]; if (!fn) return;
+  const fd = {}; new FormData(f).forEach((v, k) => { fd[k] = typeof v === 'string' ? v.trim() : v; });
+  const btn = f.querySelector('button[type=submit]'); if (btn) btn.disabled = true;
+  try { await fn(fd, f); } catch (err) { handleErr(err); } finally { if (btn) btn.disabled = false; }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && S.me && S.me.role === 'member' && S.tab === 'board' && !document.getElementById('modal').innerHTML) refresh();
+});
+
+boot();
+</script>
+</body>
+</html>
