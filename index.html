@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Reellife</title>
+<meta name="description" content="Reellife ช่วยกันดู ช่วยกันดัน">
+<meta property="og:title" content="Reellife">
+<meta property="og:description" content="ช่วยกันดู ช่วยกันดัน — กดเพื่อเข้าร่วมบอร์ด">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -128,11 +131,14 @@ async function api(action, params, quiet) {
   try {
     let res;
     try {
-      res = await fetch(API_URL, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(Object.assign({ action: action, token: localStorage.getItem('token') || '' }, params || {}))
-      });
-    } catch (e) { throw mkErr('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'NET'); }
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 30000);
+      try {
+        res = await fetch(API_URL, {
+          method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctl.signal,
+          body: JSON.stringify(Object.assign({ action: action, token: localStorage.getItem('token') || '' }, params || {}))
+        });
+      } finally { clearTimeout(tm); }
+    } catch (e) { throw mkErr(e && e.name === 'AbortError' ? 'เซิร์ฟเวอร์ตอบช้าเกินไป ลองใหม่อีกครั้ง' : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'NET'); }
     let out;
     try { out = await res.json(); }
     catch (e) { throw mkErr('เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ ตรวจว่า Deploy เป็น Web app และเปิดให้ "Anyone" เข้าถึง', 'BAD'); }
@@ -147,6 +153,7 @@ async function api(action, params, quiet) {
     return out.data;
   } finally { busy--; bar(); }
 }
+function withTimeout(p, ms, msg) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]); }
 function handleErr(e) { console.error(e); if (!e.handled) toast(e.message || 'เกิดข้อผิดพลาด', true); }
 
 /* ---------- modal ---------- */
@@ -170,7 +177,10 @@ async function boot() {
   app.innerHTML = '<div class="center">กำลังโหลด…</div>';
   try { S.cfg = await api('config', {}, true); }
   catch (e) { app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="alert bad" style="margin-top:20px">' + esc(e.message) + '</div><button class="btn pri block" onclick="location.reload()">ลองใหม่</button></div>'; return; }
-  if (S.cfg.liffId && window.liff) { try { await liff.init({ liffId: S.cfg.liffId }); S.liffOk = true; } catch (e) { console.warn('LIFF', e); } }
+  if (S.cfg.liffId && window.liff) {
+    try { await withTimeout(liff.init({ liffId: S.cfg.liffId }), 8000, 'LINE ไม่ตอบสนอง ตรวจว่า Endpoint URL ของ LIFF ตรงกับ ' + location.origin + location.pathname); S.liffOk = true; }
+    catch (e) { console.warn('LIFF', e); S.liffErr = e.message || String(e); }
+  } else if (S.cfg.liffId) { S.liffErr = 'โหลด LINE SDK ไม่สำเร็จ'; }
 
   if (localStorage.getItem('token')) {
     try {
@@ -221,6 +231,7 @@ async function logout() {
 
 /* ---------- หน้าเข้าสู่ระบบ ---------- */
 let loginMode = '';
+S.liffErr = '';
 async function renderLogin(err) {
   let inv = '';
   if (S.code) {
@@ -230,7 +241,7 @@ async function renderLogin(err) {
   const canReg = !!S.code;
   if (!loginMode) loginMode = canReg ? 'register' : 'login';
   app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="tag">ช่วยกันดู ช่วยกันดัน</div>' +
-    (err ? '<div class="alert bad">' + esc(err) + '</div>' : '') + inv +
+    (err ? '<div class="alert bad">' + esc(err) + '</div>' : '') + (!err && S.liffErr ? '<div class="alert">เข้าด้วย LINE ไม่ได้: ' + esc(S.liffErr) + '</div>' : '') + inv +
     (S.liffOk ? '<button class="btn line block" data-act="lineBtn">เข้าสู่ระบบ' + (canReg ? ' / สมัคร' : '') + 'ด้วย LINE</button><div class="or">หรือใช้ชื่อผู้ใช้</div>' : '') +
     (canReg ? '<div class="seg"><button data-act="mode" data-m="login" class="' + (loginMode === 'login' ? 'on' : '') + '">เข้าสู่ระบบ</button><button data-act="mode" data-m="register" class="' + (loginMode === 'register' ? 'on' : '') + '">สมัครใหม่</button></div>' : '') +
     (loginMode === 'register' && canReg
