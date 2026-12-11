@@ -289,7 +289,7 @@ function noticeHtml() {
 function tabBoard() {
   const d = S.board;
   let h = '<div class="row sb"><h1 class="page">บอร์ดที่ต้องดู</h1><button class="btn sm" data-act="refresh">รีเฟรช</button></div>' +
-    '<div class="meta">ตอนนี้ ' + esc(d.time) + ' น. · ตัดรอบ ' + esc(d.cutoff) + ' น. · กำลังรับลิงก์ของวันที่ <b>' + esc(d.post.dateThai) + '</b></div>';
+    '<div class="meta">ตอนนี้ ' + esc(d.time) + ' น. · ตัดรอบ ' + esc(d.cutoff) + ' น. · กำลังรับลิงก์ของวันที่ <b>' + esc(d.post.dateThai) + '</b><br>บอร์ดวันถัดไปเริ่มดูคลิปเพื่อนและส่งงานได้ตั้งแต่ ' + esc(d.viewFrom || d.cutoff) + ' น.</div>';
   const g = d.post.gate;
   if (g && !g.ok) h += '<div class="alert bad">' + esc(g.msg) + '</div>';
   if (!d.boards.length) {
@@ -300,7 +300,7 @@ function tabBoard() {
     const clips = b.clips.slice().sort((x, y) => proofDone(x.proof) - proofDone(y.proof));
     h += '<div class="card"><div class="row sb"><h3>' + esc(b.name) + '</h3><span>' +
       (b.catchUp ? '<span class="chip warn">ค้างอยู่ ทำต่อ</span>' : (b.isToday ? '<span class="chip pri">วันนี้</span>' : '<span class="chip">พรุ่งนี้</span>')) + '</span></div>' +
-      '<div class="meta">สมาชิก ' + b.members + '/' + b.cap + ' คน · ' + (b.canView ? 'ดูได้ถึง ' + esc(b.viewUntil) + ' น.' : '<b>ปิดการดูแล้ว</b>') + '</div>' +
+      '<div class="meta">สมาชิก ' + b.members + '/' + b.cap + ' คน · ' + (b.canView ? 'ดูได้ถึง ' + esc(b.viewUntil) + ' น.' : (!b.isToday && b.startAt ? '<b>เริ่มดูและส่งงานได้ตั้งแต่ ' + esc(b.startAt) + ' น.</b>' : '<b>ปิดการดูแล้ว</b>')) + '</div>' +
       '<div class="row sb"><b>ผ่านแล้ว ' + p.viewed + '/' + p.target + ' คลิป</b>' + (p.missing === 0 && p.target > 0 ? '<span class="chip ok">ครบแล้ว ✓</span>' : '') + '</div><div class="prog"><i style="width:' + pct + '%"></i></div>';
     if (!clips.length) h += '<div class="empty" style="padding:14px">ยังไม่มีคลิปให้ดู</div>';
     clips.forEach(c => { h += clipHtml(c, b); });
@@ -312,12 +312,12 @@ function clipHtml(c, b) {
   const done = proofDone(c.proof); const pf = PROOF[c.proof];
   const can = b.canView;
   return '<div class="clip' + (done ? ' done' : '') + '"><div class="row sb"><span class="chip ' + (c.isAdmin ? 'pri' : '') + '">' + esc(c.isAdmin ? 'Supporter' : c.memberId) + '</span><span class="chip">' + esc(PLAT[c.platform] || '') + '</span></div>' +
-    '<div class="name" style="margin-top:6px">' + esc(c.productName) + '</div>' +
+    '<div class="name" style="margin-top:6px">' + esc(c.title) + '</div>' +
     '<div class="sub">กดดูแล้ว ' + c.clicks + ' ครั้ง ' + (pf ? '· <span class="chip ' + pf[1] + '">' + pf[0] + '</span>' : '') + '</div>' +
     '<div class="row">' +
     '<button class="btn sm pri" data-act="open" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '"' + (can ? '' : ' disabled') + '>เปิดคลิป</button>' +
     '<button class="btn sm" data-act="copyLink" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '"' + (can ? '' : ' disabled') + '>คัดลอกลิงก์</button>' +
-    (!done && c.proof !== 'pending' ? '<button class="btn sm" data-act="proofForm" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '" data-name="' + esc(c.productName) + '"' + (c.clicks > 0 ? '' : ' disabled title="กดเปิดคลิปก่อน"') + '>ส่งหลักฐาน</button>' : '') +
+    (!done && c.proof !== 'pending' ? '<button class="btn sm" data-act="proofForm" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '" data-title="' + esc(c.title) + '"' + (c.clicks > 0 ? '' : ' disabled title="กดเปิดคลิปก่อน"') + '>ส่งหลักฐาน</button>' : '') +
     '</div></div>';
 }
 
@@ -327,8 +327,10 @@ function tabPost() {
   h += '<div class="card"><h3>ลงลิงก์ Facebook Reel ของวันที่ ' + esc(p.dateThai) + '</h3><div class="meta">ลงแล้ว ' + p.count + '/' + p.maxPosts + ' ลิงก์' + (p.target ? ' · บอร์ด: ' + esc(p.target.name) + (p.target.free != null ? ' (ว่าง ' + p.target.free + ' ที่)' : '') : '') + '</div>';
   if (p.canPost) {
     h += '<form data-form="post"><label>ลิงก์ Facebook Reel</label><input name="url" inputmode="url" autocapitalize="none" placeholder="https://www.facebook.com/reel/..." required>' +
-      '<label>ชื่อสินค้า (คัดลอกจากตะกร้า Shopee)</label><textarea name="productName" placeholder="วางชื่อสินค้าตรงนี้" required></textarea>' +
-      '<div class="hint">ต้องเป็นชื่อสินค้าที่คัดลอกมาจริง เพื่อนจะใช้ชื่อนี้ตรวจหลักฐาน</div><button class="btn pri block" style="margin-top:14px" type="submit">ลงลิงก์</button></form>';
+      '<label>ชื่อสินค้า (เพื่อนจะเห็นชื่อนี้บนบอร์ด)</label><input name="title" maxlength="100" placeholder="เช่น เสื้อยืดคอกลม สีขาว" required>' +
+      '<label>ชื่อสินค้าที่คัดลอกจากตะกร้า Shopee (ใช้ตรวจหลักฐาน)</label><textarea name="productName" placeholder="วางชื่อสินค้าที่คัดลอกจากตะกร้า Shopee ตรงนี้" required></textarea>' +
+      '<div class="hint">ชื่อ Shopee ที่ต้องเหมือนที่ขึ้นในตะกร้าจริง เพื่อนจะไม่เห็นชื่อนี้ ระบบใช้เทียบกับที่เพื่อนคัดลอกมาส่งเป็นหลักฐาน</div>' +
+      '<button class="btn pri block" style="margin-top:14px" type="submit">ลงลิงก์</button></form>';
   } else {
     let why = 'ตอนนี้ยังลงลิงก์ไม่ได้';
     if (!p.open) why = 'แอดมินปิดรับลิงก์ชั่วคราว';
@@ -342,10 +344,11 @@ function tabPost() {
   d.myPosts.forEach(v => {
     const st = S.stats[v.videoId];
     h += '<div class="card"><div class="row sb"><span class="chip">' + esc(v.dateThai) + '</span><span class="chip ' + (v.status === 'active' ? 'ok' : 'bad') + '">' + (v.status === 'active' ? 'เปิดอยู่' : esc(v.status)) + '</span></div>' +
-      '<div class="name" style="font-weight:600;margin-top:6px;word-break:break-word">' + esc(v.productName) + '</div>' +
+      '<div class="name" style="font-weight:600;margin-top:6px;word-break:break-word">' + esc(v.title || v.productName) + '</div>' +
+      '<div class="hint" style="word-break:break-word">ชื่อใน Shopee (สำหรับตรวจ เห็นเฉพาะคุณ): ' + esc(v.productName) + '</div>' +
       '<div class="sub meta">' + esc(v.boardName) + ' · ' + esc(PLAT[v.platform] || '') + (st ? ' · มีคนดูแล้ว ' + st.viewers + '/' + st.audience + ' คน' : '') + '</div>' +
       '<div class="linkbox">' + esc(v.url) + '</div>' +
-      (v.canEdit ? '<button class="btn sm" data-act="editForm" data-id="' + esc(v.videoId) + '" data-date="' + esc(v.date) + '" data-name="' + esc(v.productName) + '" data-url="' + esc(v.url) + '" data-eurl="' + (v.canEditUrl ? '1' : '') + '">แก้ไข</button>' : '<span class="hint">เลยเวลาแก้ไขแล้ว</span>') + '</div>';
+      (v.canEdit ? '<button class="btn sm" data-act="editForm" data-id="' + esc(v.videoId) + '" data-date="' + esc(v.date) + '" data-title="' + esc(v.title) + '" data-name="' + esc(v.productName) + '" data-url=""' + esc(v.url) + '" data-eurl="' + (v.canEditUrl ? '1' : '') + '">แก้ไข</button>' : '<span class="hint">เลยเวลาแก้ไขแล้ว</span>') + '</div>';
   });
   return h;
 }
@@ -404,7 +407,7 @@ async function aBoards() {
 function videoTable(list, date, scoped) {
   if (!list.length) return '<div class="empty" style="padding:12px">ไม่มีคลิป</div>';
   return '<div class="scroll"><table class="tbl"><tr><th>เจ้าของ' + (scoped ? '/ขอบเขต' : '') + '</th><th>สินค้า</th><th class="n">ดู (ไม่ซ้ำ/ทั้งหมด)</th><th class="n">ยังไม่ดู</th><th>สถานะ</th><th></th></tr>' +
-    list.map(v => '<tr><td>' + esc(v.memberId) + (scoped ? '<br><span class="hint">' + esc(v.scope) + '</span>' : '') + '</td><td style="min-width:160px">' + esc(v.productName) + '<br><a href="' + esc(v.url) + '" target="_blank" rel="noopener" class="hint">เปิดลิงก์</a></td><td class="n">' + v.unique + '/' + v.adjusted + '</td><td class="n">' + v.notYet + '</td><td><span class="chip ' + (v.status === 'active' ? 'ok' : (v.status === 'paused' ? 'warn' : 'bad')) + '">' + esc(v.status) + '</span></td><td style="white-space:nowrap">' +
+    list.map(v => '<tr><td>' + esc(v.memberId) + (scoped ? '<br><span class="hint">' + esc(v.scope) + '</span>' : '') + '</td><td style="min-width:160px">' + esc(v.title || '-') + '<br><span class="hint">ชื่อตรวจ: ' + esc(v.productName) + '</span><br><a href="' + esc(v.url) + '" target="_blank" rel="noopener" class="hint">เปิดลิงก์</a></td><td class="n">' + v.unique + '/' + v.adjusted + '</td><td class="n">' + v.notYet + '</td><td><span class="chip ' + (v.status === 'active' ? 'ok' : (v.status === 'paused' ? 'warn' : 'bad')) + '">' + esc(v.status) + '</span></td><td style="white-space:nowrap">' +
       (v.status === 'active' ? '<button class="btn sm" data-act="vstat" data-id="' + esc(v.videoId) + '" data-date="' + esc(date) + '" data-st="paused">พัก</button> ' : '<button class="btn sm" data-act="vstat" data-id="' + esc(v.videoId) + '" data-date="' + esc(date) + '" data-st="active">เปิด</button> ') +
       '<button class="btn sm" data-act="vadj" data-id="' + esc(v.videoId) + '" data-date="' + esc(date) + '">ปรับยอด</button> <button class="btn sm danger" data-act="vstat" data-id="' + esc(v.videoId) + '" data-date="' + esc(date) + '" data-st="deleted" data-confirm="ลบคลิปนี้?">ลบ</button></td></tr>').join('') + '</table></div>';
 }
@@ -412,7 +415,7 @@ function videoTable(list, date, scoped) {
 async function aPost() {
   const [me, g] = await Promise.all([api('me'), api('adminGroups')]);
   const t = me.today, n = addDay(t, 1);
-  return '<h1 class="page">ลงคลิปแอดมิน (Supporter)</h1><div class="card"><form data-form="adminPost"><label>ลิงก์ Reel</label><input name="url" inputmode="url" autocapitalize="none" required><label>ชื่อสินค้า</label><textarea name="productName" required></textarea>' +
+  return '<h1 class="page">ลงคลิปแอดมิน (Supporter)</h1><div class="card"><form data-form="adminPost"><label>ลิงก์ Reel</label><input name="url" inputmode="url" autocapitalize="none" required><label>ชื่อสินค้า (สมาชิกเห็นบนบอร์ด)</label><input name="title" maxlength="100" placeholder="ถ้าเว้นว่างจะแสดงว่า คลิปจาก Supporter"><label>ชื่อสินค้าจากตะกร้า Shopee (ใช้ตรวจหลักฐาน สมาชิกไม่เห็น)</label><textarea name="productName" required></textarea>' +
     '<label>แสดงที่บอร์ด</label><select name="groupId"><option value="*">ทุกบอร์ด</option>' + g.items.filter(x => x.status === 'active').map(x => '<option value="' + esc(x.groupId) + '">' + esc(x.name) + '</option>').join('') + '</select>' +
     '<label>สำหรับบอร์ดวันที่</label><select name="date"><option value="' + me.postDate + '">' + (me.postDate === t ? 'วันนี้' : 'พรุ่งนี้') + ' (รอบที่เปิดรับ) · ' + esc(me.postDate) + '</option><option value="' + (me.postDate === t ? n : t) + '">' + (me.postDate === t ? 'พรุ่งนี้ · ' + n : 'วันนี้ · ' + t) + '</option></select>' +
     '<button class="btn pri block" style="margin-top:14px" type="submit">ลงคลิป</button></form></div>';
@@ -466,7 +469,9 @@ async function aGroups() {
 }
 
 const PF_FIELDS = [
-  ['postUntil', 'เวลาตัดรอบ (HH:mm)', 'ก่อนเวลานี้ลงลิงก์ของวันนี้ หลังเวลานี้ลงของพรุ่งนี้'], ['viewUntil', 'ดูบอร์ดของวันนี้ได้ถึง (HH:mm)', ''],
+  ['postUntil', 'เวลาตัดรอบ (HH:mm)', 'ก่อนเวลานี้ลงลิงก์ของวันนี้ หลังเวลานี้ลงของพรุ่งนี้'],
+  ['viewFrom', 'เริ่มดูคลิปเพื่อนและส่งงานได้ตั้งแต่ (HH:mm)', 'ของบอร์ดวันถัดไป นับจากคืนก่อนหน้า ต้องไม่ก่อนเวลาตัดรอบ (ถ้าตั้งก่อน ระบบใช้เวลาตัดรอบแทน)'],
+  ['viewUntil', 'ดูบอร์ดของวันนี้ได้ถึง (HH:mm)', ''],
   ['maxMembers', 'จำนวนคนสูงสุดต่อบอร์ด', ''], ['maxPostsPerDay', 'ลงลิงก์ได้ต่อวัน (ต่อคน)', ''], ['adminClipsPerDay', 'คลิป Supporter ต่อวัน', ''],
   ['proofSimilarity', 'ความคล้ายของชื่อสินค้าที่ผ่านอัตโนมัติ (0–1)', 'ค่า 0.8 = ต้องคล้ายอย่างน้อย 80%']];
 const GEN_FIELDS = [
@@ -518,10 +523,11 @@ const ACT = {
     catch (e) { if (w) w.close(); throw e; }
   },
   copyLink: async d => { const r = await api('openClip', { videoId: d.id, date: d.date, channel: 'copy' }); await copyText(r.url); await refresh(); },
-  proofForm: d => openModal('<h3>ส่งหลักฐาน</h3><p class="meta">เปิดคลิปแล้วหาสินค้าในตะกร้า Shopee ของคลิปนั้น คัดลอกชื่อสินค้ามาวาง</p><div class="hint">ชื่อสินค้าของคลิปนี้</div><div class="linkbox" style="margin-top:2px">' + esc(d.name) + '</div>' +
-    '<form data-form="proof"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><label>ชื่อสินค้าที่คัดลอกจากตะกร้า</label><textarea name="text" required></textarea><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">ส่งหลักฐาน</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
+  proofForm: d => openModal('<h3>ส่งหลักฐาน</h3><div class="hint">คลิป</div><div class="linkbox" style="margin-top:2px">' + esc(d.title) + '</div>' +
+    '<div class="alert info" style="margin-top:8px">เปิดดูคลิปนี้ แล้วหาสินค้าในตะกร้า Shopee ของคลิป คัดลอกชื่อสินค้ามาวางที่ช่องด้านล่าง</div>' +
+    '<form data-form="proof"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><label>ชื่อสินค้าที่คัดลอกจากตะกร้า Shopee</label><textarea name="text" required></textarea><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">ส่งหลักฐาน</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
   editForm: d => openModal('<h3>แก้ไขลิงก์</h3><form data-form="edit"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><input type="hidden" name="origUrl" value="' + esc(d.url) + '">' +
-    '<label>ชื่อสินค้า</label><textarea name="productName" required>' + esc(d.name) + '</textarea>' + (d.eurl ? '<label>ลิงก์ Reel</label><input name="url" value="' + esc(d.url) + '">' : '<div class="hint">มีคนกดดูแล้ว จึงแก้ลิงก์ไม่ได้</div>') +
+    '<label>ชื่อสินค้า (เพื่อนเห็นบนบอร์ด)</label><input name="title" maxlength="100" value="' + esc(d.title) + '" required><label>ชื่อสินค้าที่คัดลอกจาก Shopee (ใช้ตรวจหลักฐาน)</label><textarea name="productName" required>' + esc(d.name) + '</textarea>' + (d.eurl ? '<label>ลิงก์ Reel</label><input name="url" value="' + esc(d.url) + '">' : '<div class="hint">มีคนกดดูแล้ว จึงแก้ลิงก์ไม่ได้</div>') +
     '<div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">บันทึก</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
 
   /* แอดมิน */
@@ -551,10 +557,10 @@ const FORM = {
   register: async f => { const d = await api('register', { code: S.code, username: f.username, password: f.password }, true); localStorage.setItem('token', d.token); S.me = d.me; toast('สมัครสำเร็จ รหัสของคุณคือ ' + d.memberId); cleanUrl(); enter(); },
   changePw: async f => { const first = S.me && S.me.mustChange; await api('changePassword', { oldPassword: f.oldPassword || '', newPassword: f.newPassword }); toast('บันทึกรหัสผ่านแล้ว'); const d = await api('me'); S.me = d.me; enter(); },
   joinCode: async f => { const r = await api('joinBoard', { code: String(f.code).toUpperCase().trim() }); toast(r.msg); S.me = r.me; await refresh(); },
-  post: async (f, form) => { const r = await api('postClip', { url: f.url, productName: f.productName }); toast('ลงลิงก์แล้ว · ' + r.boardName); if (r.warning) setTimeout(() => toast(r.warning, true), 2800); await refresh(); },
+  post: async (f, form) => { const r = await api('postClip', { url: f.url, title: f.title, productName: f.productName }); toast('ลงลิงก์แล้ว · ' + r.boardName); if (r.warning) setTimeout(() => toast(r.warning, true), 2800); await refresh(); },
   proof: async f => { const r = await api('submitProof', { videoId: f.videoId, date: f.date, text: f.text }); closeModal(); toast(r.status === 'auto' ? 'ผ่านอัตโนมัติ ✓' : 'ส่งแล้ว รอแอดมินตรวจ'); await refresh(); },
-  edit: async f => { const p = { videoId: f.videoId, date: f.date, productName: f.productName }; if (f.url && f.url !== f.origUrl) p.url = f.url; await api('editClip', p); closeModal(); toast('บันทึกแล้ว'); await refresh(); },
-  adminPost: async (f, form) => { const r = await api('adminPost', { url: f.url, productName: f.productName, groupId: f.groupId, date: f.date }); toast('ลงแล้ว (' + r.scope + ') เหลือโควตา ' + r.left); form.reset(); },
+  edit: async f => { const p = { videoId: f.videoId, date: f.date, title: f.title, productName: f.productName }; if (f.url && f.url !== f.origUrl) p.url = f.url; await api('editClip', p); closeModal(); toast('บันทึกแล้ว'); await refresh(); },
+  adminPost: async (f, form) => { const r = await api('adminPost', { url: f.url, title: f.title, productName: f.productName, groupId: f.groupId, date: f.date }); toast('ลงแล้ว (' + r.scope + ') เหลือโควตา ' + r.left); form.reset(); },
   bcap: async f => { await api('adminBoardControl', { op: 'set', scope: f.scope, groupId: f.groupId, maxMembers: f.maxMembers }); closeModal(); toast('บันทึกแล้ว'); renderAdmin(); },
   delBoard: async f => { const r = await api('adminDeleteBoard', { boardId: f.boardId, confirm: f.confirm }); closeModal(); toast('ลบแล้ว (คลิป ' + r.clipsRemoved + ')'); renderAdmin(); },
   adj: async f => { await api('adminAdjust', { videoId: f.videoId, date: f.date, delta: f.delta, reason: f.reason }); closeModal(); toast('ปรับยอดแล้ว'); renderAdmin(); },
@@ -568,6 +574,7 @@ const FORM = {
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const fn = ACT[el.dataset.act]; if (!fn) return;
+  if (el.dataset.act === 'bgclose' && e.target !== el) return; // คลิกภายในหน้าต่าง (เช่นปุ่ม submit) ต้องไม่ถูกกลืน
   e.preventDefault();
   try { await fn(el.dataset, el, e); } catch (err) { handleErr(err); }
 });
