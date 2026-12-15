@@ -359,7 +359,7 @@ function tabBoard() {
 function clipHtml(c, b) {
   const done = proofDone(c.proof); const pf = PROOF[c.proof];
   const can = b.canView;
-  return '<div class="clip' + (done ? ' done' : '') + '"><div class="row sb"><span class="chip ' + (c.isAdmin ? 'pri' : '') + '">' + esc(c.isAdmin ? 'Supporter' : c.memberId) + '</span><span class="chip">' + esc(PLAT[c.platform] || '') + '</span></div>' +
+  return '<div class="clip' + (done ? ' done' : '') + '"><div class="row sb"><span class="chip ' + (c.isAdmin ? 'pri' : '') + '">' + esc(c.isAdmin ? 'Supporter' : c.memberId + (c.name ? ' · ' + c.name : '')) + '</span><span class="chip">' + esc(PLAT[c.platform] || '') + '</span></div>' +
     '<div style="margin-top:6px"><span class="chip ' + (c.proofType === 'comment' ? 'warn' : 'ok') + '">' + ptOf(c.proofType).chip + '</span></div>' +
     '<div class="name" style="margin-top:4px">' + esc(c.title) + '</div>' +
     '<div class="sub">กดดูแล้ว ' + c.clicks + ' ครั้ง ' + (pf ? '· <span class="chip ' + pf[1] + '">' + pf[0] + '</span>' : '') + '</div>' +
