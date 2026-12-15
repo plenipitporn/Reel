@@ -55,6 +55,12 @@ h1.page{font-size:22px;margin:6px 0 10px}
 .chip.bad{background:var(--bad-l);color:var(--bad)}
 .chip.pri{background:var(--pri-l);color:var(--pri-d)}
 label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+form.sf{counter-reset:s}
+form.sf>label{counter-increment:s;display:flex;gap:8px;align-items:flex-start;font-size:16px;font-weight:700;color:#111827;margin:20px 0 6px;line-height:1.35}
+form.sf>label::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:var(--pri);color:#fff;font-size:14px;display:inline-flex;align-items:center;justify-content:center;margin-top:-1px}
+form.sf .hint{color:#374151;font-size:14px;margin:6px 0 0 32px}
+form.sf>input,form.sf>select,form.sf>textarea{margin-left:0}
+.must{background:#fef2f2;border:1.5px solid #f87171;color:#b91c1c;font-weight:700;border-radius:10px;padding:8px 10px;margin:8px 0 0;font-size:14px;line-height:1.45}
 input,textarea,select{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid #d6d1c4;border-radius:10px;background:#fff;color:var(--ink)}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--pri-l);border-color:var(--pri)}
 textarea{min-height:84px;resize:vertical}
@@ -298,21 +304,25 @@ const PROOF = {
   pending: ['รอแอดมินตรวจ', 'warn'], rejected: ['ไม่ผ่าน ส่งหลักฐานใหม่อีกครั้ง', 'bad']
 };
 const PTYPE = {
-  cart: { chip: '🛒 กดตะกร้า', opt: '🛒 กดตะกร้าสินค้า (เพื่อนกดตะกร้า แล้วคัดลอกชื่อสินค้าจาก Shopee)',
-    label: 'ชื่อสินค้าที่คัดลอกจากตะกร้า Shopee (ใช้ตรวจหลักฐาน)', ph: 'วางชื่อสินค้าที่คัดลอกจากตะกร้า Shopee ตรงนี้',
-    hint: 'ต้องเหมือนที่ขึ้นในตะกร้า Shopee จริงทุกตัวอักษร เพื่อนจะไม่เห็นข้อความนี้ ระบบใช้เทียบกับที่เพื่อนคัดลอกมาส่งเป็นหลักฐาน',
+  cart: { chip: '🛒 กดตะกร้า', opt: '🛒 กดตะกร้าสินค้า',
+    label: 'ชื่อสินค้าจากตะกร้า Shopee (ใช้ตรวจหลักฐาน)', ph: 'วางชื่อสินค้าที่คัดลอกจากตะกร้า Shopee ตรงนี้',
+    desc: 'เพื่อนต้องกดตะกร้าในคลิป แล้วคัดลอกชื่อสินค้าจาก Shopee มาส่งเป็นหลักฐาน',
+    hint: 'คัดลอกชื่อสินค้าจากตะกร้า Shopee ของคลิปนี้ มาวางในช่องนี้',
+    must: 'ต้องเหมือน Shopee ทุกตัวอักษร (รวมเว้นวรรคและอีโมจิ) · เพื่อนจะไม่เห็นข้อความนี้',
     how: 'เปิดดูคลิป แล้วกดตะกร้าสินค้า หาสินค้าในตะกร้า Shopee ของคลิป คัดลอกชื่อสินค้ามาวาง', field: 'ชื่อสินค้าที่คัดลอกจากตะกร้า Shopee', expected: 'ชื่อที่ถูกต้อง (เจ้าของคลิปกรอก)' },
-  comment: { chip: '💬 ดูเฉยๆ คัดลอกคอมเมนต์', opt: '💬 ดูเฉยๆ ไม่ต้องกดตะกร้า (เพื่อนคัดลอกคอมเมนต์เป็นหลักฐาน)',
+  comment: { chip: '💬 ดูเฉยๆ คัดลอกคอมเมนต์', opt: '💬 ดูเฉยๆ (ไม่ต้องกดตะกร้า)',
     label: 'คอมเมนต์ที่ใช้เป็นหลักฐาน (ใช้ตรวจหลักฐาน)', ph: 'วางข้อความคอมเมนต์ที่โพสต์ไว้ใต้คลิปตรงนี้',
-    hint: 'โพสต์คอมเมนต์ไว้ใต้คลิป แล้วคัดลอกข้อความนั้นมาวางที่นี่ ต้องตรงทุกตัวอักษร เพื่อนจะไม่เห็นข้อความนี้ในหน้าบอร์ด ต้องเปิดคลิปไปคัดลอกคอมเมนต์มาส่งเป็นหลักฐานเอง',
+    desc: 'เพื่อนแค่ดูคลิป แล้วคัดลอกคอมเมนต์ใต้คลิปมาส่งเป็นหลักฐาน',
+    hint: 'โพสต์คอมเมนต์ไว้ใต้คลิปของคุณก่อน แล้วคัดลอกข้อความนั้นมาวางในช่องนี้',
+    must: 'ต้องตรงกับคอมเมนต์จริงทุกตัวอักษร · เพื่อนจะไม่เห็นข้อความนี้ ต้องเปิดคลิปไปคัดลอกเอง',
     how: 'ดูคลิปเฉยๆ ไม่ต้องกดตะกร้า แล้วคัดลอกคอมเมนต์ที่เจ้าของคลิปโพสต์ไว้ใต้คลิปมาวาง', field: 'คอมเมนต์ที่คัดลอกจากคลิป', expected: 'คอมเมนต์ที่ถูกต้อง (เจ้าของคลิปกรอก)' }
 };
 const ptOf = t => PTYPE[t] || PTYPE.cart;
 /** กลุ่มช่อง "วิธีตรวจหลักฐาน" + ข้อความสำหรับตรวจ ใช้ซ้ำในฟอร์มลงลิงก์ แก้ไข และลงคลิปแอดมิน */
 function proofFieldsHtml(type, text) {
   const L = ptOf(type);
-  return '<label>เพื่อนต้องทำอะไรกับคลิปนี้</label><select name="proofType" data-change="ptype"><option value="cart"' + (type !== 'comment' ? ' selected' : '') + '>' + PTYPE.cart.opt + '</option><option value="comment"' + (type === 'comment' ? ' selected' : '') + '>' + PTYPE.comment.opt + '</option></select>' +
-    '<label data-pl>' + L.label + '</label><textarea name="productName" placeholder="' + L.ph + '" required>' + esc(text || '') + '</textarea><div class="hint" data-ph>' + L.hint + '</div>';
+  return '<label>เพื่อนต้องทำอะไรกับคลิปนี้</label><select name="proofType" data-change="ptype"><option value="cart"' + (type !== 'comment' ? ' selected' : '') + '>' + PTYPE.cart.opt + '</option><option value="comment"' + (type === 'comment' ? ' selected' : '') + '>' + PTYPE.comment.opt + '</option></select><div class="hint" data-pd>' + L.desc + '</div>' +
+    '<label data-pl>' + L.label + '</label><textarea name="productName" placeholder="' + L.ph + '" required>' + esc(text || '') + '</textarea><div class="hint" data-ph>' + L.hint + '</div><div class="must" data-pm>⚠ ' + L.must + '</div>';
 }
 const proofDone = p => p === 'auto' || p === 'approved';
 
@@ -375,8 +385,8 @@ function tabPost() {
   if (!(S.cfg.platforms && S.cfg.platforms.instagram)) h += '<div class="alert info"><b>Instagram Reel ยังไม่เปิดให้บริการ</b><br>ตอนนี้ลงลิงก์ได้เฉพาะ Facebook Reel เมื่อเปิดให้บริการ Instagram จะแยกบอร์ดออกจาก Facebook Reel และแจ้งให้ทราบอีกครั้ง</div>';
   h += '<div class="card"><h3>ลงลิงก์ Facebook Reel ของวันที่ ' + esc(p.dateThai) + '</h3><div class="meta">ลงแล้ว ' + p.count + '/' + p.maxPosts + ' ลิงก์' + (p.target ? ' · บอร์ด: ' + esc(p.target.name) + (p.target.free != null ? ' (ว่าง ' + p.target.free + ' ที่)' : '') : '') + '</div>';
   if (p.canPost) {
-    h += '<form data-form="post"><label>ลิงก์ Facebook Reel</label><input name="url" inputmode="url" autocapitalize="none" placeholder="https://www.facebook.com/reel/..." required>' +
-      '<label>ชื่อสินค้า (เพื่อนจะเห็นชื่อนี้บนบอร์ด)</label><input name="title" maxlength="100" placeholder="เช่น เสื้อยืดคอกลม สีขาว" required>' +
+    h += '<form class="sf" data-form="post"><label>ลิงก์ Facebook Reel</label><input name="url" inputmode="url" autocapitalize="none" placeholder="https://www.facebook.com/reel/..." required><div class="hint">เปิดคลิปใน Facebook กดแชร์ แล้วเลือกคัดลอกลิงก์ มาวางในช่องนี้</div>' +
+      '<label>ชื่อสินค้าที่เพื่อนจะเห็นบนบอร์ด</label><input name="title" maxlength="100" placeholder="เช่น เสื้อยืดคอกลม สีขาว" required><div class="hint">ตั้งชื่อสั้นๆ ให้เพื่อนรู้ว่าเป็นคลิปอะไร (เพื่อนเห็นชื่อนี้)</div>' +
       proofFieldsHtml('cart', '') + '<button class="btn pri block" style="margin-top:14px" type="submit">ลงลิงก์</button></form>';
   } else {
     let why = 'ตอนนี้ยังลงลิงก์ไม่ได้';
@@ -462,7 +472,7 @@ function videoTable(list, date, scoped) {
 async function aPost() {
   const [me, g] = await Promise.all([api('me'), api('adminGroups')]);
   const t = me.today, n = addDay(t, 1);
-  return '<h1 class="page">ลงคลิปแอดมิน (Supporter)</h1><div class="card"><form data-form="adminPost"><label>ลิงก์ Reel</label><input name="url" inputmode="url" autocapitalize="none" required><label>ชื่อสินค้า (สมาชิกเห็นบนบอร์ด)</label><input name="title" maxlength="100" placeholder="ถ้าเว้นว่างจะแสดงว่า คลิปจาก Supporter">' + proofFieldsHtml('cart', '') +
+  return '<h1 class="page">ลงคลิปแอดมิน (Supporter)</h1><div class="card"><form class="sf" data-form="adminPost"><label>ลิงก์ Reel</label><input name="url" inputmode="url" autocapitalize="none" required><label>ชื่อสินค้า (สมาชิกเห็นบนบอร์ด)</label><input name="title" maxlength="100" placeholder="ถ้าเว้นว่างจะแสดงว่า คลิปจาก Supporter">' + proofFieldsHtml('cart', '') +
     '<label>แสดงที่บอร์ด</label><select name="groupId"><option value="*">ทุกบอร์ด</option>' + g.items.filter(x => x.status === 'active').map(x => '<option value="' + esc(x.groupId) + '">' + esc(x.name) + '</option>').join('') + '</select>' +
     '<label>สำหรับบอร์ดวันที่</label><select name="date"><option value="' + me.postDate + '">' + (me.postDate === t ? 'วันนี้' : 'พรุ่งนี้') + ' (รอบที่เปิดรับ) · ' + esc(me.postDate) + '</option><option value="' + (me.postDate === t ? n : t) + '">' + (me.postDate === t ? 'พรุ่งนี้ · ' + n : 'วันนี้ · ' + t) + '</option></select>' +
     '<button class="btn pri block" style="margin-top:14px" type="submit">ลงคลิป</button></form></div>';
@@ -579,7 +589,7 @@ const ACT = {
   proofForm: d => openModal('<h3>ส่งหลักฐาน</h3><div class="hint">คลิป</div><div class="linkbox" style="margin-top:2px">' + esc(d.title) + '</div>' +
     '<div class="alert info" style="margin-top:8px">' + esc(ptOf(d.ptype).how) + ' ต้องตรงทุกตัวอักษร</div><div id="proofMsg"></div>' +
     '<form data-form="proof"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><label>' + esc(ptOf(d.ptype).field) + '</label><textarea name="text" required></textarea><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">ส่งหลักฐาน</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
-  editForm: d => openModal('<h3>แก้ไขลิงก์</h3><form data-form="edit"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><input type="hidden" name="origUrl" value="' + esc(d.url) + '">' +
+  editForm: d => openModal('<h3>แก้ไขลิงก์</h3><form class="sf" data-form="edit"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><input type="hidden" name="origUrl" value="' + esc(d.url) + '">' +
     '<label>ชื่อสินค้า (เพื่อนเห็นบนบอร์ด)</label><input name="title" maxlength="100" value="' + esc(d.title) + '" required>' + proofFieldsHtml(d.ptype, d.name) + (d.eurl ? '<label>ลิงก์ Reel</label><input name="url" value="' + esc(d.url) + '">' : '<div class="hint">มีคนกดดูแล้ว จึงแก้ลิงก์ไม่ได้</div>') +
     '<div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">บันทึก</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
 
@@ -601,7 +611,7 @@ const ACT = {
 };
 
 const CHG = {
-  ptype: (v, el) => { const f = el.closest('form'); if (!f) return; const L = ptOf(v); f.querySelector('[data-pl]').textContent = L.label; f.querySelector('[name=productName]').placeholder = L.ph; f.querySelector('[data-ph]').textContent = L.hint; },
+  ptype: (v, el) => { const f = el.closest('form'); if (!f) return; const L = ptOf(v); f.querySelector('[data-pl]').textContent = L.label; f.querySelector('[name=productName]').placeholder = L.ph; f.querySelector('[data-ph]').textContent = L.hint; f.querySelector('[data-pd]').textContent = L.desc; f.querySelector('[data-pm]').textContent = '⚠ ' + L.must; },
   adate: v => { S.adate = v; renderAdmin(); },
   pfilter: v => { S.pfilter = v; renderAdmin(); }
 };
