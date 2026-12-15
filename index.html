@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Reellife</title>
@@ -334,7 +335,7 @@ async function renderMember(load, quick) {
   let body = '';
   if (S.tab === 'board') body = tabBoard(); else if (S.tab === 'post') body = tabPost(); else body = tabMe();
   const nb = (t, ic, lb) => '<button data-act="tab" data-t="' + t + '" class="' + (S.tab === t ? 'on' : '') + '"><span>' + ic + '</span>' + lb + '</button>';
-  app.innerHTML = '<header class="top"><div class="brand">Reellife</div><div class="who">' + esc(S.me.username) + '<br>' + esc(S.me.memberId) + '</div></header>' +
+  app.innerHTML = '<header class="top"><div class="brand">Reellife <small style="font-size:11px;font-weight:400;opacity:.75">เวอร์ชัน 5 (วางลิงก์)</small></div><div class="who">' + esc(S.me.username) + '<br>' + esc(S.me.memberId) + '</div></header>' +
     '<main class="wrap">' + noticeHtml() + body + '</main><nav class="nav">' + nb('board', '🎬', 'บอร์ด') + nb('post', '➕', 'วางลิงก์') + nb('me', '👤', 'ของฉัน') + '</nav>';
 }
 async function refresh() { try { S.board = await api('board'); S.me = S.board.me; S.hist = null; saveBoard(); lastSync = Date.now(); await renderMember(false); } catch (e) { handleErr(e); } }
