@@ -123,7 +123,7 @@ const API_URL = 'https://reellife-api.plenipitporn.workers.dev';
 /* ---------- ยูทิลิตี้ ---------- */
 const app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { me: null, cfg: {}, code: '', tab: 'board', liffOk: false, board: null, hist: null, stats: {}, adate: '', adminTabs: null };
+const S = { me: null, cfg: {}, code: '', tab: 'board', liffOk: false, board: null, hist: null, stats: {}, adate: '', astat: '', adminTabs: null };
 let busy = 0, toastTimer = null;
 /* แคชในเครื่อง ใช้แสดงผลทันทีตอนเปิดแอป แล้วค่อยอัปเดตจากเซิร์ฟเวอร์ */
 function cget(k) { try { return JSON.parse(localStorage.getItem('rl_' + k) || 'null'); } catch (e) { return null; } }
@@ -446,6 +446,16 @@ async function aOverview() {
     '<div class="card"><h3>แยกตามบอร์ด</h3><div class="scroll"><table class="tbl"><tr><th>บอร์ด</th><th class="n">สมาชิก</th><th class="n">ลงแล้ว</th><th class="n">ผ่าน</th><th class="n">ไม่ครบ</th><th class="n">ไม่ช่วย</th><th class="n">ยังไม่ลง</th><th class="n">ไม่เข้า</th><th class="n">ล็อก</th><th class="n">คลิป</th><th class="n">คลิก</th></tr>' +
     d.table.map(t => '<tr><td>' + esc(t.name) + '</td><td class="n">' + t.members + '</td><td class="n">' + t.posted + '</td><td class="n">' + t.pass + '</td><td class="n">' + t.under + '</td><td class="n">' + t.nohelp + '</td><td class="n">' + t.nopost + '</td><td class="n">' + t.absent + '</td><td class="n">' + t.locked + '</td><td class="n">' + t.clips + '</td><td class="n">' + t.clicks + '</td></tr>').join('') + '</table></div></div>';
   h += '<div class="card"><h3>คลิปที่คนดูน้อยสุด</h3>' + (d.least.length ? '<div class="scroll"><table class="tbl"><tr><th>เจ้าของ</th><th>สินค้า</th><th>บอร์ด</th><th class="n">ดู</th></tr>' + d.least.map(v => '<tr><td>' + esc(v.memberId) + '</td><td>' + esc(v.productName) + '</td><td>' + esc(v.board) + '</td><td class="n">' + v.unique + '/' + v.audience + '</td></tr>').join('') + '</table></div>' : '<div class="empty">ยังไม่มีข้อมูล</div>') + '</div>';
+  try {
+    const m = await api('adminMembersToday', { date: d.date });
+    const P = 'ผ่านเกณฑ์';
+    const opts = [['', 'ทุกคนที่ยังมีงานค้าง'], ['ลงคลิปแต่ไม่ช่วย', 'ลงคลิปแต่ไม่ช่วย (ไม่ส่งงานเลย)'], ['ส่งงานไม่ครบ', 'ส่งงานไม่ครบ'], ['ยังไม่ลงคลิป', 'ยังไม่ลงคลิป'], ['ไม่เข้าเลย', 'ไม่เข้าเลย'], ['ถูกล็อก', 'ถูกล็อก'], ['__all', 'ทุกสถานะ (รวมผ่านเกณฑ์)']];
+    const rows = m.rows.filter(r => S.astat === '__all' ? true : S.astat ? r.status === S.astat : r.status !== P);
+    h += '<div class="card"><div class="row sb"><h3>รายชื่อสมาชิกรายคน</h3><select data-change="astat" style="width:auto">' + opts.map(o => '<option value="' + esc(o[0]) + '"' + (S.astat === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></div>' +
+      '<div class="meta">' + m.statuses.map(s => esc(s) + ' ' + m.counts[s]).join(' · ') + '</div>' +
+      (rows.length ? '<div class="scroll"><table class="tbl"><tr><th>รหัส</th><th>ชื่อ</th><th>กลุ่ม/บอร์ด</th><th>สถานะ</th><th class="n">ลงคลิป</th><th class="n">ดูแล้ว/เป้า</th><th class="n">ขาดอีก</th></tr>' +
+      rows.map(r => '<tr><td>' + esc(r.memberId) + '</td><td>' + esc(r.username) + '</td><td>' + esc(r.groupName) + ' · ' + esc(r.board) + '</td><td>' + esc(r.status) + '</td><td class="n">' + r.posts + '</td><td class="n">' + (r.boardId ? r.viewed + '/' + r.target : '-') + '</td><td class="n">' + (r.boardId && r.missing > 0 ? '<b>' + r.missing + '</b>' : '-') + '</td></tr>').join('') + '</table></div>' : '<div class="empty">ไม่มีรายการในสถานะนี้</div>') + '</div>';
+  } catch (e) { h += '<div class="alert bad">โหลดรายชื่อไม่ได้: ' + esc(e.message) + '</div>'; }
   return h;
 }
 
@@ -613,6 +623,7 @@ const ACT = {
 const CHG = {
   ptype: (v, el) => { const f = el.closest('form'); if (!f) return; const L = ptOf(v); f.querySelector('[data-pl]').innerHTML = L.label; f.querySelector('[name=productName]').placeholder = L.ph; f.querySelector('[data-ph]').textContent = L.hint; f.querySelector('[data-pd]').textContent = L.desc; },
   adate: v => { S.adate = v; renderAdmin(); },
+  astat: v => { S.astat = v; renderAdmin(); },
   pfilter: v => { S.pfilter = v; renderAdmin(); }
 };
 
