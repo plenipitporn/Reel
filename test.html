@@ -1,0 +1,1609 @@
+/**
+ * Reellife — Cloudflare Worker (ระบบเต็ม: ย้ายหลังบ้านจาก Google Apps Script มา Cloudflare Workers + D1)
+ * ผูกฐานข้อมูล D1 ชื่อตัวแปร DB และตั้งตัวแปรลับ IMPORT_KEY ใน Settings ของ Worker
+ * ตรรกะ กติกา และข้อความทั้งหมดย้ายมาจาก Code.gs (เวอร์ชัน 4.7.2) โดยไม่เปลี่ยนกติกา
+ * ตั้ง Cron Trigger: 5 17 * * *  และ 35 17 * * *  (เวลา UTC = 00:05 และ 00:35 น. ไทย) สำหรับงานรายวัน
+ */
+const SCHEMA = {"Settings":["key","value","updatedAt"],"Groups":["groupId","name","inviteCode","status","nextSeq","createdAt"],"Members":["uid","memberId","username","displayName","passHash","salt","role","status","groupId","requestedGroupId","pendingGroupId","pendingFrom","mustChange","failCount","lockUntil","createdAt","approvedAt","idHistory","notice","signupGroupId","lineUserId","postLockUntil","gateWaive","lastBoardDate"],"Sessions":["token","uid","createdAt","expiresAt","revoked"],"Boards":["date","boardId","groupId","boardNo","status","postUntil","viewUntil","maxClips","closed","createdAt"],"Videos":["date","videoId","boardId","groupId","uid","memberId","url","platform","productName","isAdmin","slot","status","createdAt","updatedAt","normUrl","boardDate","title","proofType"],"Clicks":["date","ts","videoId","uid","viewerGroupId","boardId","channel","boardDate"],"Visits":["date","ts","uid","groupId"],"Proofs":["date","proofId","videoId","uid","text","score","status","ts","decidedBy","decidedAt","ownerId","clipTitle","expected","clipUrl","proofType"],"Adjustments":["date","adjId","videoId","videoDate","delta","reason","by","ts","status","cancelledBy","cancelledAt"],"BoardLog":["date","ts","by","action","detail"],"DailyStats":["date","uid","memberId","groupId","boardId","posts","viewed","target","status","clicksMade","computedAt"]};
+const PK = {"Settings":["key"],"Groups":["groupId"],"Members":["uid"],"Sessions":["token"],"Boards":["date","boardId"],"Videos":["videoId"],"Proofs":["proofId"],"Adjustments":["adjId"]};
+const DDL = [
+ "CREATE TABLE IF NOT EXISTS \"Settings\" (\"key\" TEXT NOT NULL DEFAULT '', \"value\" TEXT NOT NULL DEFAULT '', \"updatedAt\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"key\"))",
+ "CREATE TABLE IF NOT EXISTS \"Groups\" (\"groupId\" TEXT NOT NULL DEFAULT '', \"name\" TEXT NOT NULL DEFAULT '', \"inviteCode\" TEXT NOT NULL DEFAULT '', \"status\" TEXT NOT NULL DEFAULT '', \"nextSeq\" TEXT NOT NULL DEFAULT '', \"createdAt\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"groupId\"))",
+ "CREATE TABLE IF NOT EXISTS \"Members\" (\"uid\" TEXT NOT NULL DEFAULT '', \"memberId\" TEXT NOT NULL DEFAULT '', \"username\" TEXT NOT NULL DEFAULT '', \"displayName\" TEXT NOT NULL DEFAULT '', \"passHash\" TEXT NOT NULL DEFAULT '', \"salt\" TEXT NOT NULL DEFAULT '', \"role\" TEXT NOT NULL DEFAULT '', \"status\" TEXT NOT NULL DEFAULT '', \"groupId\" TEXT NOT NULL DEFAULT '', \"requestedGroupId\" TEXT NOT NULL DEFAULT '', \"pendingGroupId\" TEXT NOT NULL DEFAULT '', \"pendingFrom\" TEXT NOT NULL DEFAULT '', \"mustChange\" TEXT NOT NULL DEFAULT '', \"failCount\" TEXT NOT NULL DEFAULT '', \"lockUntil\" TEXT NOT NULL DEFAULT '', \"createdAt\" TEXT NOT NULL DEFAULT '', \"approvedAt\" TEXT NOT NULL DEFAULT '', \"idHistory\" TEXT NOT NULL DEFAULT '', \"notice\" TEXT NOT NULL DEFAULT '', \"signupGroupId\" TEXT NOT NULL DEFAULT '', \"lineUserId\" TEXT NOT NULL DEFAULT '', \"postLockUntil\" TEXT NOT NULL DEFAULT '', \"gateWaive\" TEXT NOT NULL DEFAULT '', \"lastBoardDate\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"uid\"))",
+ "CREATE INDEX IF NOT EXISTS \"ix_Members_memberId\" ON \"Members\" (\"memberId\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Members_username\" ON \"Members\" (\"username\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Members_lineUserId\" ON \"Members\" (\"lineUserId\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Members_groupId\" ON \"Members\" (\"groupId\")",
+ "CREATE TABLE IF NOT EXISTS \"Sessions\" (\"token\" TEXT NOT NULL DEFAULT '', \"uid\" TEXT NOT NULL DEFAULT '', \"createdAt\" TEXT NOT NULL DEFAULT '', \"expiresAt\" TEXT NOT NULL DEFAULT '', \"revoked\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"token\"))",
+ "CREATE INDEX IF NOT EXISTS \"ix_Sessions_uid\" ON \"Sessions\" (\"uid\")",
+ "CREATE TABLE IF NOT EXISTS \"Boards\" (\"date\" TEXT NOT NULL DEFAULT '', \"boardId\" TEXT NOT NULL DEFAULT '', \"groupId\" TEXT NOT NULL DEFAULT '', \"boardNo\" TEXT NOT NULL DEFAULT '', \"status\" TEXT NOT NULL DEFAULT '', \"postUntil\" TEXT NOT NULL DEFAULT '', \"viewUntil\" TEXT NOT NULL DEFAULT '', \"maxClips\" TEXT NOT NULL DEFAULT '', \"closed\" TEXT NOT NULL DEFAULT '', \"createdAt\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"date\", \"boardId\"))",
+ "CREATE INDEX IF NOT EXISTS \"ix_Boards_date_groupId\" ON \"Boards\" (\"date\", \"groupId\")",
+ "CREATE TABLE IF NOT EXISTS \"Videos\" (\"date\" TEXT NOT NULL DEFAULT '', \"videoId\" TEXT NOT NULL DEFAULT '', \"boardId\" TEXT NOT NULL DEFAULT '', \"groupId\" TEXT NOT NULL DEFAULT '', \"uid\" TEXT NOT NULL DEFAULT '', \"memberId\" TEXT NOT NULL DEFAULT '', \"url\" TEXT NOT NULL DEFAULT '', \"platform\" TEXT NOT NULL DEFAULT '', \"productName\" TEXT NOT NULL DEFAULT '', \"isAdmin\" TEXT NOT NULL DEFAULT '', \"slot\" TEXT NOT NULL DEFAULT '', \"status\" TEXT NOT NULL DEFAULT '', \"createdAt\" TEXT NOT NULL DEFAULT '', \"updatedAt\" TEXT NOT NULL DEFAULT '', \"normUrl\" TEXT NOT NULL DEFAULT '', \"boardDate\" TEXT NOT NULL DEFAULT '', \"title\" TEXT NOT NULL DEFAULT '', \"proofType\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"videoId\"))",
+ "CREATE INDEX IF NOT EXISTS \"ix_Videos_date\" ON \"Videos\" (\"date\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Videos_uid_date\" ON \"Videos\" (\"uid\", \"date\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Videos_boardId\" ON \"Videos\" (\"boardId\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Videos_normUrl\" ON \"Videos\" (\"normUrl\")",
+ "CREATE TABLE IF NOT EXISTS \"Clicks\" (\"date\" TEXT NOT NULL DEFAULT '', \"ts\" TEXT NOT NULL DEFAULT '', \"videoId\" TEXT NOT NULL DEFAULT '', \"uid\" TEXT NOT NULL DEFAULT '', \"viewerGroupId\" TEXT NOT NULL DEFAULT '', \"boardId\" TEXT NOT NULL DEFAULT '', \"channel\" TEXT NOT NULL DEFAULT '', \"boardDate\" TEXT NOT NULL DEFAULT '')",
+ "CREATE INDEX IF NOT EXISTS \"ix_Clicks_date\" ON \"Clicks\" (\"date\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Clicks_boardDate_uid\" ON \"Clicks\" (\"boardDate\", \"uid\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Clicks_videoId\" ON \"Clicks\" (\"videoId\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Clicks_uid_ts\" ON \"Clicks\" (\"uid\", \"ts\")",
+ "CREATE TABLE IF NOT EXISTS \"Visits\" (\"date\" TEXT NOT NULL DEFAULT '', \"ts\" TEXT NOT NULL DEFAULT '', \"uid\" TEXT NOT NULL DEFAULT '', \"groupId\" TEXT NOT NULL DEFAULT '')",
+ "CREATE INDEX IF NOT EXISTS \"ix_Visits_date_uid\" ON \"Visits\" (\"date\", \"uid\")",
+ "CREATE TABLE IF NOT EXISTS \"Proofs\" (\"date\" TEXT NOT NULL DEFAULT '', \"proofId\" TEXT NOT NULL DEFAULT '', \"videoId\" TEXT NOT NULL DEFAULT '', \"uid\" TEXT NOT NULL DEFAULT '', \"text\" TEXT NOT NULL DEFAULT '', \"score\" TEXT NOT NULL DEFAULT '', \"status\" TEXT NOT NULL DEFAULT '', \"ts\" TEXT NOT NULL DEFAULT '', \"decidedBy\" TEXT NOT NULL DEFAULT '', \"decidedAt\" TEXT NOT NULL DEFAULT '', \"ownerId\" TEXT NOT NULL DEFAULT '', \"clipTitle\" TEXT NOT NULL DEFAULT '', \"expected\" TEXT NOT NULL DEFAULT '', \"clipUrl\" TEXT NOT NULL DEFAULT '', \"proofType\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"proofId\"))",
+ "CREATE INDEX IF NOT EXISTS \"ix_Proofs_date\" ON \"Proofs\" (\"date\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Proofs_uid_videoId\" ON \"Proofs\" (\"uid\", \"videoId\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Proofs_videoId\" ON \"Proofs\" (\"videoId\")",
+ "CREATE TABLE IF NOT EXISTS \"Adjustments\" (\"date\" TEXT NOT NULL DEFAULT '', \"adjId\" TEXT NOT NULL DEFAULT '', \"videoId\" TEXT NOT NULL DEFAULT '', \"videoDate\" TEXT NOT NULL DEFAULT '', \"delta\" TEXT NOT NULL DEFAULT '', \"reason\" TEXT NOT NULL DEFAULT '', \"by\" TEXT NOT NULL DEFAULT '', \"ts\" TEXT NOT NULL DEFAULT '', \"status\" TEXT NOT NULL DEFAULT '', \"cancelledBy\" TEXT NOT NULL DEFAULT '', \"cancelledAt\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"adjId\"))",
+ "CREATE INDEX IF NOT EXISTS \"ix_Adjustments_date\" ON \"Adjustments\" (\"date\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Adjustments_videoId\" ON \"Adjustments\" (\"videoId\")",
+ "CREATE TABLE IF NOT EXISTS \"BoardLog\" (\"date\" TEXT NOT NULL DEFAULT '', \"ts\" TEXT NOT NULL DEFAULT '', \"by\" TEXT NOT NULL DEFAULT '', \"action\" TEXT NOT NULL DEFAULT '', \"detail\" TEXT NOT NULL DEFAULT '')",
+ "CREATE INDEX IF NOT EXISTS \"ix_BoardLog_date\" ON \"BoardLog\" (\"date\")",
+ "CREATE TABLE IF NOT EXISTS \"DailyStats\" (\"date\" TEXT NOT NULL DEFAULT '', \"uid\" TEXT NOT NULL DEFAULT '', \"memberId\" TEXT NOT NULL DEFAULT '', \"groupId\" TEXT NOT NULL DEFAULT '', \"boardId\" TEXT NOT NULL DEFAULT '', \"posts\" TEXT NOT NULL DEFAULT '', \"viewed\" TEXT NOT NULL DEFAULT '', \"target\" TEXT NOT NULL DEFAULT '', \"status\" TEXT NOT NULL DEFAULT '', \"clicksMade\" TEXT NOT NULL DEFAULT '', \"computedAt\" TEXT NOT NULL DEFAULT '')",
+ "CREATE INDEX IF NOT EXISTS \"ix_DailyStats_date_uid\" ON \"DailyStats\" (\"date\", \"uid\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_DailyStats_uid\" ON \"DailyStats\" (\"uid\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Videos_boardDate\" ON \"Videos\" (\"boardDate\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Proofs_uid_date\" ON \"Proofs\" (\"uid\", \"date\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Clicks_boardDate_videoId\" ON \"Clicks\" (\"boardDate\", \"videoId\")",
+ "CREATE INDEX IF NOT EXISTS \"ix_Adjustments_videoDate\" ON \"Adjustments\" (\"videoDate\")",
+ "CREATE TABLE IF NOT EXISTS \"Locks\" (\"name\" TEXT NOT NULL, \"until\" INTEGER NOT NULL DEFAULT 0, \"owner\" TEXT NOT NULL DEFAULT '', PRIMARY KEY (\"name\"))"
+];
+
+/* ------------------------------------------------------------------ */
+/* ค่าคงที่ (ย้ายมาจาก Code.gs ตรง ๆ)                                   */
+/* ------------------------------------------------------------------ */
+const APP_VERSION = '4.7.2';
+const TZ_OFF = 7 * 3600000; // Asia/Bangkok (ไม่มี DST)
+const HASH_ITER = 1000;
+const TOKEN_DAYS = 7;
+const MAX_FAIL = 5;
+const LOCK_MIN = 15;
+
+const DEFAULT_SETTINGS = {
+  postUntil: '18:00', viewFrom: '18:00', viewUntil: '23:59', maxClips: '56', maxMembers: '55', adminClipsPerDay: '30', maxPostsPerDay: '2',
+  lockDays: '5', target: '55', proofSimilarity: '0.8', shortNameWarn: '20', siteUrl: '', seqUid: '0', seqMember: '0', lastStatsDate: '',
+  archiveVersion: '1', liffId: '2013001621-EEHH2F9v', lineChannelId: '2013001621',
+  ig_postUntil: '18:00', ig_viewFrom: '18:00', ig_viewUntil: '23:59', ig_maxMembers: '55', ig_maxPostsPerDay: '2', ig_adminClipsPerDay: '30', ig_proofSimilarity: '0.8',
+};
+const PLATFORMS_ENABLED = { facebook: true, instagram: false };
+const STATUS = { PASS: 'ผ่านเกณฑ์', UNDER: 'ส่งงานไม่ครบ', NOPOST: 'ยังไม่ลงคลิป', NOHELP: 'ลงคลิปแต่ไม่ช่วย', ABSENT: 'ไม่เข้าเลย', LOCKED: 'ถูกล็อก' };
+
+/* ------------------------------------------------------------------ */
+/* ยูทิลิตี้                                                           */
+/* ------------------------------------------------------------------ */
+const iso_ = d => new Date((d || new Date()).getTime() + TZ_OFF).toISOString();
+const ymd_ = d => iso_(d).slice(0, 10);
+const hm_ = d => iso_(d).slice(11, 16);
+const ts_ = d => { const s = iso_(d); return s.slice(0, 10) + ' ' + s.slice(11, 19); };
+const now_ = () => new Date();
+const today_ = () => ymd_(now_());
+function addDays_(ymd, n) {
+  const p = ymd.split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10);
+}
+function thaiDate_(ymd) { const p = ymd.split('-'); return p[2] + '/' + p[1] + '/' + (Number(p[0]) + 543); }
+function pad_(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
+function isHM_(s) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s || '')); }
+function isYmd_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+const uuid_ = () => crypto.randomUUID();
+function rid_(prefix) { return prefix + uuid_().replace(/-/g, '').slice(0, 12); }
+function err_(msg, code) { const e = new Error(msg); e.userMsg = msg; e.code = code || 'ERR'; throw e; }
+function hex_(u8) { let s = ''; for (let i = 0; i < u8.length; i++) s += (u8[i] < 16 ? '0' : '') + u8[i].toString(16); return s; }
+const sleep_ = ms => new Promise(r => setTimeout(r, ms));
+function ownerId_() { return hex_(crypto.getRandomValues(new Uint8Array(12))); }
+
+/* ------------------------------------------------------------------ */
+/* ชั้นข้อมูล D1                                                        */
+/* ------------------------------------------------------------------ */
+const q_ = s => '"' + s + '"';
+/** บริบทของคำขอหนึ่งครั้ง (ห้ามใช้ตัวแปรกลางร่วมกันระหว่างคำขอ) */
+function newCtx(env) { return { env: env, db: env.DB, memo: {}, settings: null, groups: null, names: null, q: 0, held: false, owner: '' }; }
+async function sel_(c, sql, ...args) { c.q++; const r = await c.db.prepare(sql).bind(...args).all(); return r.results || []; }
+async function exec_(c, sql, ...args) { c.q++; return c.db.prepare(sql).bind(...args).run(); }
+function memo_(c, key, fn) {
+  let p = c.memo[key];
+  if (!p) { p = c.memo[key] = Promise.resolve().then(fn); p.catch(() => { if (c.memo[key] === p) delete c.memo[key]; }); }
+  return p;
+}
+/** ล้างข้อมูลที่จำไว้ของตารางนั้นหลังมีการเขียน */
+function forget_(c, table) {
+  const pre = table + '|';
+  Object.keys(c.memo).forEach(k => { if (k.indexOf(pre) === 0) delete c.memo[k]; });
+  if (table === 'Members') c.names = null;
+}
+function readAll_(c, name) { return memo_(c, name + '|all', () => sel_(c, 'SELECT * FROM ' + q_(name) + ' ORDER BY rowid')); }
+async function appendRows_(c, name, objs) {
+  if (!objs.length) return;
+  const cols = SCHEMA[name]; const per = Math.max(1, Math.floor(100 / cols.length));
+  const one = '(' + cols.map(() => '?').join(',') + ')';
+  for (let i = 0; i < objs.length; i += per) {
+    const part = objs.slice(i, i + per); const vals = [];
+    part.forEach(o => cols.forEach(k => vals.push(o[k] == null ? '' : String(o[k]))));
+    await exec_(c, 'INSERT INTO ' + q_(name) + ' (' + cols.map(q_).join(',') + ') VALUES ' + part.map(() => one).join(','), ...vals);
+  }
+  forget_(c, name);
+}
+async function updateObj_(c, name, o) {
+  const cols = SCHEMA[name]; const pk = PK[name];
+  await exec_(c, 'UPDATE ' + q_(name) + ' SET ' + cols.map(k => q_(k) + '=?').join(',') + ' WHERE ' + pk.map(k => q_(k) + '=?').join(' AND '),
+    ...cols.map(k => o[k] == null ? '' : String(o[k])), ...pk.map(k => String(o[k])));
+  forget_(c, name);
+}
+
+/* ---------- ตัวล็อก (แทน LockService ของ Apps Script) ---------- */
+async function acquireLock_(c) {
+  c.owner = ownerId_();
+  // รอคิวได้นานราว 16 วินาที (เดิมรอได้ 25 วินาที) โดยใช้คำสั่ง D1 เพียง ~10 ครั้ง
+  const waits = [150, 250, 400, 600, 900, 1300, 1800, 2500, 3500, 4500];
+  for (let i = 0; i <= waits.length; i++) {
+    const t = Date.now();
+    const r = await exec_(c, 'INSERT INTO "Locks" ("name","until","owner") VALUES (\'main\',?,?) ON CONFLICT("name") DO UPDATE SET "until"=excluded."until","owner"=excluded."owner" WHERE "Locks"."until" < ?', t + 20000, c.owner, t);
+    if (r && r.meta && r.meta.changes === 1) return;
+    if (i < waits.length) await sleep_(waits[i] + Math.floor(Math.random() * waits[i] * 0.4));
+  }
+  err_('ระบบกำลังยุ่ง กรุณาลองใหม่อีกครั้ง', 'BUSY');
+}
+async function releaseLock_(c) { try { await exec_(c, 'DELETE FROM "Locks" WHERE "name"=\'main\' AND "owner"=?', c.owner); } catch (e) { /* หมดอายุเองใน 20 วินาที */ } }
+async function withLock_(c, fn) {
+  if (c.held) return fn();
+  await acquireLock_(c);
+  c.held = true;
+  try { c.memo = {}; c.names = null; await init_(c); return await fn(); }
+  finally { c.held = false; await releaseLock_(c); }
+}
+
+/* ---------- Settings / Groups (โหลดต้นคำขอ แล้วอ่านแบบ sync) ---------- */
+async function loadSettings_(c) {
+  const s = Object.assign({}, DEFAULT_SETTINGS);
+  (await sel_(c, 'SELECT "key","value" FROM "Settings" ORDER BY rowid')).forEach(r => { s[r.key] = r.value; });
+  c.settings = s;
+}
+async function loadGroups_(c) { c.groups = await sel_(c, 'SELECT * FROM "Groups" ORDER BY rowid'); }
+function init_(c) { return Promise.all([loadSettings_(c), loadGroups_(c)]); }
+function getSetting_(c, k) { const v = c.settings[k]; return v == null ? DEFAULT_SETTINGS[k] : v; }
+function num_(c, k) { return Number(getSetting_(c, k)); }
+async function setSetting_(c, k, v) {
+  await exec_(c, 'INSERT INTO "Settings" ("key","value","updatedAt") VALUES (?,?,?) ON CONFLICT("key") DO UPDATE SET "value"=excluded."value","updatedAt"=excluded."updatedAt"', k, String(v), ts_());
+  c.settings[k] = String(v); forget_(c, 'Settings');
+}
+async function nextUid_(c) { const n = num_(c, 'seqUid') + 1; await setSetting_(c, 'seqUid', n); return 'U' + pad_(n, 6); }
+async function nextMemberId_(c) { const n = num_(c, 'seqMember') + 1; await setSetting_(c, 'seqMember', n); return 'RM-' + pad_(n, 5); }
+const groups_ = c => c.groups;
+const group_ = (c, gid) => c.groups.find(g => g.groupId === gid) || null;
+function groupName_(c, gid) { const g = group_(c, gid); return g ? g.name : gid; }
+async function forgetGroups_(c) { forget_(c, 'Groups'); await loadGroups_(c); }
+function inviteCode_() {
+  const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = '';
+  for (let i = 0; i < 6; i++) s += ch[Math.floor(Math.random() * ch.length)];
+  return s;
+}
+function tempPassword_() {
+  const ch = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = '';
+  for (let i = 0; i < 8; i++) s += ch[Math.floor(Math.random() * ch.length)];
+  return s;
+}
+function validUsername_(u) { return /^[a-z0-9_]{4,20}$/.test(u); }
+function newSalt_() { return uuid_().replace(/-/g, ''); }
+
+/* ---------- รหัสผ่าน (ได้ค่าเดียวกับของ Apps Script เพื่อให้รหัสเดิมใช้ต่อได้) ---------- */
+async function sha256_(bytes) { return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)); }
+async function hashPwSlow_(pw, salt) {
+  const enc = new TextEncoder();
+  let h = await sha256_(enc.encode(salt + '|' + pw));
+  const sb = enc.encode(salt); const buf = new Uint8Array(32 + sb.length); buf.set(sb, 32);
+  for (let i = 0; i < HASH_ITER; i++) { buf.set(h, 0); h = await sha256_(buf); }
+  return 'v1$' + HASH_ITER + '$' + hex_(h);
+}
+// SHA-256 แบบเขียนเองสำหรับข้อความยาว 64 ไบต์ (ผลแฮชเดิม 32 ไบต์ + salt 32 ไบต์) เพื่อให้รันครบ 1000 รอบภายในเวลา CPU ของแพ็กเกจฟรี
+const K256 = new Int32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+const IV256 = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+function sha256Expand_(w) {
+  for (let i = 16; i < 64; i++) {
+    const a = w[i - 15], b = w[i - 2];
+    w[i] = (w[i - 16] + (((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3)) + w[i - 7] + (((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10))) | 0;
+  }
+}
+function sha256Rounds_(st, wk) { // wk[i] = K[i] + W[i]
+  let a = st[0], b = st[1], c = st[2], d = st[3], e = st[4], f = st[5], g = st[6], h = st[7];
+  for (let i = 0; i < 64; i++) {
+    const t1 = (h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + wk[i]) | 0;
+    const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+    h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+  }
+  st[0] = (st[0] + a) | 0; st[1] = (st[1] + b) | 0; st[2] = (st[2] + c) | 0; st[3] = (st[3] + d) | 0; st[4] = (st[4] + e) | 0; st[5] = (st[5] + f) | 0; st[6] = (st[6] + g) | 0; st[7] = (st[7] + h) | 0;
+}
+const PAD_WK = (() => { const w = new Int32Array(64); w[0] = 0x80000000 | 0; w[15] = 512; sha256Expand_(w); for (let i = 0; i < 64; i++) w[i] = (w[i] + K256[i]) | 0; return w; })();
+async function hashPw_(pw, salt) {
+  if (!/^[\x20-\x7e]{32}$/.test(salt)) return hashPwSlow_(pw, salt);
+  const first = await sha256_(new TextEncoder().encode(salt + '|' + pw));
+  const msg = new Int32Array(64); const wk = new Int32Array(64); const st = new Int32Array(8);
+  for (let i = 0; i < 8; i++) { msg[i] = (first[4 * i] << 24) | (first[4 * i + 1] << 16) | (first[4 * i + 2] << 8) | first[4 * i + 3]; msg[8 + i] = (salt.charCodeAt(4 * i) << 24) | (salt.charCodeAt(4 * i + 1) << 16) | (salt.charCodeAt(4 * i + 2) << 8) | salt.charCodeAt(4 * i + 3); }
+  const saltWords = msg.slice(8, 16);
+  for (let it = 0; it < HASH_ITER; it++) {
+    for (let i = 0; i < 16; i++) msg[i] = i < 8 ? msg[i] : saltWords[i - 8];
+    sha256Expand_(msg);
+    for (let i = 0; i < 64; i++) wk[i] = (msg[i] + K256[i]) | 0;
+    for (let i = 0; i < 8; i++) st[i] = IV256[i] | 0;
+    sha256Rounds_(st, wk); sha256Rounds_(st, PAD_WK);
+    for (let i = 0; i < 8; i++) msg[i] = st[i];
+  }
+  let out = ''; for (let i = 0; i < 8; i++) out += ((msg[i] >>> 0).toString(16)).padStart(8, '0');
+  return 'v1$' + HASH_ITER + '$' + out;
+}
+
+/* ---------- แคชชั่วคราวแบบ "ยอมช้าได้" (เหมือน cache 60 วินาทีของเดิม) ---------- */
+const LOOSE = new Map();
+async function loose_(key, ttlMs, fn) {
+  const t = Date.now(); const h = LOOSE.get(key);
+  if (h && h.exp > t) return h.v;
+  const v = await fn();
+  LOOSE.set(key, { v: v, exp: t + ttlMs });
+  if (LOOSE.size > 60) { LOOSE.forEach((x, k) => { if (x.exp <= t) LOOSE.delete(k); }); }
+  return v;
+}
+
+/* ------------------------------------------------------------------ */
+/* สมาชิก / session                                                     */
+/* ------------------------------------------------------------------ */
+const members_ = c => readAll_(c, 'Members');
+async function loadNames_(c, ids) {
+  c.names = c.names || {};
+  const need = Array.from(new Set(ids)).filter(id => id && !(id in c.names));
+  for (let i = 0; i < need.length; i += 90) {
+    const part = need.slice(i, i + 90);
+    (await sel_(c, 'SELECT "memberId","displayName","username" FROM "Members" WHERE "memberId" IN (' + part.map(() => '?').join(',') + ') ORDER BY rowid', ...part))
+      .forEach(x => { c.names[x.memberId] = x.displayName || x.username || ''; });
+  }
+  need.forEach(id => { if (!(id in c.names)) c.names[id] = ''; });
+}
+async function loadAllNames_(c) {
+  const mp = {}; (await members_(c)).forEach(x => { mp[x.memberId] = x.displayName || x.username || ''; }); c.names = mp;
+}
+function nameByMemberId_(c, mid) { return (c.names && c.names[mid]) || ''; }
+async function memberByUid_(c, uid) { return (await sel_(c, 'SELECT * FROM "Members" WHERE "uid"=? LIMIT 1', uid))[0] || null; }
+async function saveMember_(c, m) { await updateObj_(c, 'Members', m); }
+function publicMember_(c, m) {
+  return {
+    uid: m.uid, memberId: m.memberId, username: m.displayName || m.username, role: m.role, status: m.status,
+    groupId: m.groupId, groupName: groupName_(c, m.groupId), mustChange: m.mustChange === '1',
+    pendingGroupId: m.pendingGroupId, pendingGroupName: m.pendingGroupId ? groupName_(c, m.pendingGroupId) : '',
+    pendingFrom: m.pendingFrom, requestedGroupId: m.requestedGroupId, notice: m.notice,
+    createdAt: m.createdAt, approvedAt: m.approvedAt, idHistory: m.idHistory,
+    loginName: m.username, hasPassword: !!m.passHash, lineLinked: !!m.lineUserId,
+  };
+}
+async function createSession_(c, uid) {
+  const token = (uuid_() + uuid_()).replace(/-/g, '');
+  const exp = new Date(now_().getTime() + TOKEN_DAYS * 86400000);
+  await appendRows_(c, 'Sessions', [{ token: token, uid: uid, createdAt: ts_(), expiresAt: String(exp.getTime()), revoked: '' }]);
+  return token;
+}
+/** คืน { uid, me } ถ้า token ใช้ได้ (อ่าน session + สมาชิกในคำสั่งเดียว) */
+async function sessionMember_(c, token) {
+  if (!token || !/^[a-f0-9]{40,80}$/.test(token)) return null;
+  const r = (await sel_(c, 'SELECT s."expiresAt" AS "_exp", s."revoked" AS "_rev", m.* FROM "Sessions" s LEFT JOIN "Members" m ON m."uid"=s."uid" WHERE s."token"=? LIMIT 1', token))[0];
+  if (!r || r._rev) return null;
+  if (Number(r._exp) < now_().getTime()) return null;
+  const exp = r._exp; delete r._exp; delete r._rev;
+  if (!r.uid) return { found: false };
+  return { found: true, me: r };
+}
+async function revokeSessions_(c, uid, exceptToken) {
+  await exec_(c, 'UPDATE "Sessions" SET "revoked"=? WHERE "uid"=? AND "revoked"=\'\' AND "token" != ?', ts_(), uid, exceptToken || '');
+  forget_(c, 'Sessions');
+}
+
+/* ------------------------------------------------------------------ */
+/* บอร์ดและคลิป                                                        */
+/* ------------------------------------------------------------------ */
+const boardsOf_ = (c, date) => memo_(c, 'Boards|of|' + date, () => sel_(c, 'SELECT * FROM "Boards" WHERE "date"=? AND "status" != \'deleted\' ORDER BY rowid', date));
+async function preloadBoards_(c, dates) {
+  const need = Array.from(new Set(dates)).filter(d => !c.memo['Boards|of|' + d]);
+  if (need.length < 2) return;
+  const rows = await sel_(c, 'SELECT * FROM "Boards" WHERE "date" IN (' + need.map(() => '?').join(',') + ') AND "status" != \'deleted\' ORDER BY rowid', ...need);
+  need.forEach(d => { c.memo['Boards|of|' + d] = Promise.resolve(rows.filter(b => b.date === d)); });
+}
+const cutoff_ = c => getSetting_(c, 'postUntil');
+function viewFrom_(c) { const v = String(getSetting_(c, 'viewFrom') || ''); const k = cutoff_(c); return isHM_(v) && v > k ? v : k; }
+function ptype_(v) { return v && v.proofType === 'comment' ? 'comment' : 'cart'; }
+function clipTitle_(v) { return v.title || (v.isAdmin === '1' ? 'คลิปจาก Supporter' : 'คลิปของ ' + v.memberId); }
+function postDate_(c) { return hm_() < cutoff_(c) ? today_() : addDays_(today_(), 1); }
+function vDate_(x) { return x.boardDate || x.date; }
+function bName_(c, b) { return groupName_(c, b.groupId) + ' · ' + thaiDate_(b.date); }
+function newBoardObj_(c, date, gid, no, tpl) {
+  return {
+    date: date, boardId: date + '_' + gid + '_' + pad_(no, 2), groupId: gid, boardNo: String(no), status: 'open',
+    postUntil: cutoff_(c), viewUntil: tpl ? tpl.viewUntil : getSetting_(c, 'viewUntil'),
+    maxClips: tpl ? tpl.maxClips : getSetting_(c, 'maxMembers'), closed: tpl ? tpl.closed : '', createdAt: ts_(),
+  };
+}
+async function ensureBoards_(c, date) {
+  const have = {}; (await boardsOf_(c, date)).forEach(b => { if (b.boardNo === '1') have[b.groupId] = 1; });
+  const add = c.groups.filter(g => g.status === 'active' && !have[g.groupId]).map(g => newBoardObj_(c, date, g.groupId, 1, null));
+  if (!add.length) return;
+  const cols = SCHEMA.Boards;
+  for (const b of add) {
+    // บอร์ดที่เคยถูกลบ (status=deleted) จะถูกสร้างใหม่ทับ เหมือนเดิมที่เพิ่มแถวใหม่ในชีต
+    await exec_(c, 'INSERT INTO "Boards" (' + cols.map(q_).join(',') + ') VALUES (' + cols.map(() => '?').join(',') + ') ON CONFLICT("date","boardId") DO UPDATE SET ' +
+      cols.map(k => q_(k) + '=excluded.' + q_(k)).join(',') + ' WHERE "Boards"."status"=\'deleted\'', ...cols.map(k => String(b[k])));
+  }
+  forget_(c, 'Boards');
+}
+async function boardById_(c, date, boardId) { return (await boardsOf_(c, date)).find(b => b.boardId === boardId) || null; }
+async function groupBoards_(c, date, gid) { return (await boardsOf_(c, date)).filter(b => b.groupId === gid).sort((a, b) => Number(a.boardNo) - Number(b.boardNo)); }
+const memberCap_ = (c, b) => Number(b.maxClips) || num_(c, 'maxMembers');
+const canPostBoard_ = (c, b) => !!b && b.closed !== '1' && b.date === postDate_(c);
+function canViewDate_(c, d, viewUntil) {
+  const t = today_(); const h = hm_();
+  if (d === t) return h <= (viewUntil || getSetting_(c, 'viewUntil'));
+  if (d === addDays_(t, 1)) return h >= viewFrom_(c);
+  return false;
+}
+const canViewBoard_ = (c, b) => !!b && canViewDate_(c, b.date, b.viewUntil);
+
+/** คลิปของบอร์ดวันที่ date */
+function dayVideos_(c, date, fresh) {
+  if (fresh) delete c.memo['Videos|day|' + date];
+  return memo_(c, 'Videos|day|' + date, async () =>
+    (await sel_(c, 'SELECT * FROM "Videos" WHERE "boardDate"=? ORDER BY rowid', date)).map(x => { x.boardDate = vDate_(x); return x; }));
+}
+async function preloadVideos_(c, dates) {
+  const need = Array.from(new Set(dates)).filter(d => !c.memo['Videos|day|' + d]);
+  if (need.length < 2) return;
+  const rows = await sel_(c, 'SELECT * FROM "Videos" WHERE "boardDate" IN (' + need.map(() => '?').join(',') + ') ORDER BY rowid', ...need);
+  need.forEach(d => { c.memo['Videos|day|' + d] = Promise.resolve(rows.filter(x => vDate_(x) === d).map(x => { x.boardDate = vDate_(x); return x; })); });
+}
+async function videoRow_(c, date, videoId) {
+  const x = (await sel_(c, 'SELECT * FROM "Videos" WHERE "videoId"=? LIMIT 1', videoId))[0];
+  return x && vDate_(x) === date && x.date >= addDays_(date, -1) && x.date <= date ? x : null;
+}
+const videosChanged_ = (c, date) => forget_(c, 'Videos');
+async function liveVideos_(c, date) { return (await dayVideos_(c, date)).filter(v => v.status === 'active'); }
+async function myVideos_(c, date, uid) {
+  return (await dayVideos_(c, date)).filter(v => v.uid === uid && v.isAdmin !== '1' && v.status !== 'deleted')
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+async function homeBoardId_(c, date, uid) { const m = await myVideos_(c, date, uid); return m.length ? m[0].boardId : ''; }
+async function viewBoardId_(c, date, uid, gid) {
+  const h = await homeBoardId_(c, date, uid); if (h) return h;
+  const b = (await groupBoards_(c, date, gid))[0]; return b ? b.boardId : '';
+}
+async function adminFor_(c, date, gid) { return (await liveVideos_(c, date)).filter(v => v.isAdmin === '1' && (v.groupId === '*' || v.groupId === gid)); }
+async function watchList_(c, date, uid, homeId) {
+  if (!homeId) return [];
+  return (await liveVideos_(c, date)).filter(v => v.boardId === homeId && v.isAdmin !== '1' && v.uid !== uid);
+}
+function boardMembers_(vids, boardId) {
+  const u = {}; vids.forEach(v => { if (v.boardId === boardId && v.isAdmin !== '1' && v.status !== 'deleted') u[v.uid] = 1; });
+  return Object.keys(u).length;
+}
+async function pickBoard_(c, date, gid, vids) {
+  const bs = await groupBoards_(c, date, gid);
+  if (!bs.length) return null;
+  const b = bs[0];
+  if (b.closed === '1') return null;
+  const free = memberCap_(c, b) - boardMembers_(vids, b.boardId);
+  if (free <= 0) return null;
+  b._free = free; return b;
+}
+async function workList_(c, date, uid, homeId) {
+  if (!homeId) return [];
+  const hb = await boardById_(c, date, homeId); if (!hb) return [];
+  return (await adminFor_(c, date, hb.groupId)).concat(await watchList_(c, date, uid, homeId));
+}
+const proofOk_ = s => s === 'auto' || s === 'approved';
+function proofLabel_(s) { return { auto: 'ผ่านอัตโนมัติ', pending: 'รอแอดมินตรวจ', approved: 'แอดมินอนุมัติ', rejected: 'ไม่ผ่าน' }[s] || s; }
+
+/* ---------- หลักฐาน ---------- */
+function proofRange_(c, uid, from, to) {
+  return memo_(c, 'Proofs|u|' + uid + '|' + from + '|' + to, async () => {
+    const m = {};
+    (await sel_(c, 'SELECT "videoId","status" FROM "Proofs" WHERE "uid"=? AND "date" BETWEEN ? AND ? ORDER BY rowid', uid, from, to)).forEach(p => { m[p.videoId] = p.status; });
+    return m;
+  });
+}
+const myProofs_ = (c, uid) => proofRange_(c, uid, addDays_(today_(), -1), today_());
+function proofsFor_(c, uid, date) {
+  const t = today_(); const from = addDays_(date, -1);
+  if (from >= addDays_(t, -1)) return myProofs_(c, uid);
+  return proofRange_(c, uid, from, t);
+}
+async function workLeft_(c, uid, date) {
+  const hid = await homeBoardId_(c, date, uid); if (!hid) return 0;
+  const pr = await proofsFor_(c, uid, date);
+  return (await workList_(c, date, uid, hid)).filter(v => !proofOk_(pr[v.videoId])).length;
+}
+async function pendingDate_(c, m, X) {
+  let d = m.lastBoardDate || '';
+  if (!d) { const p = addDays_(X, -1); if (await homeBoardId_(c, p, m.uid)) d = p; }
+  if (!d || d >= X) return '';
+  if (d < addDays_(today_(), -55)) return '';
+  if (m.gateWaive && m.gateWaive >= X) return '';
+  return (await workLeft_(c, m.uid, d)) > 0 ? d : '';
+}
+async function gate_(c, m, X) {
+  if (m.gateWaive && m.gateWaive >= X) return { ok: true };
+  if (m.postLockUntil && m.postLockUntil >= X) {
+    return { ok: false, code: 'LOCKED', lockUntil: m.postLockUntil, msg: 'ถูกล็อกการลงลิงก์ถึงวันที่ ' + thaiDate_(m.postLockUntil) + ' เพราะดูคลิปเพื่อนไม่ครบ ลงได้อีกครั้งเป็นลิงก์ของวันที่ ' + thaiDate_(addDays_(m.postLockUntil, 1)) };
+  }
+  const d = await pendingDate_(c, m, X);
+  if (!d) return { ok: true };
+  const left = await workLeft_(c, m.uid, d);
+  return { ok: false, code: 'GATE', missing: left, prev: d, msg: 'ส่งหลักฐานคลิปในบอร์ดวันที่ ' + thaiDate_(d) + ' ให้ผ่านครบก่อน (เหลือ ' + left + ' คลิป) จึงจะลงลิงก์ของวันที่ ' + thaiDate_(X) + ' ได้' };
+}
+
+/* ---------- URL ---------- */
+function parseClipUrl_(raw) {
+  let s = String(raw || '').trim();
+  const m = s.match(/https?:\/\/[^\s]+/i); if (m) s = m[0];
+  const mm = s.match(/^(https?):\/\/([^/?#]+)([^?#]*)(\?[^#]*)?/i);
+  if (!mm) return null;
+  let host = mm[2].toLowerCase().replace(/^(www|m|web|mbasic|l)\./, '');
+  let path = mm[3].replace(/\/+$/, '') || '/';
+  const query = mm[4] || '';
+  let platform = '';
+  if (/^(facebook\.com|fb\.watch|fb\.com)$/.test(host)) platform = 'facebook';
+  else if (/^(instagram\.com|instagr\.am)$/.test(host)) platform = 'instagram';
+  else return null;
+  if (!PLATFORMS_ENABLED[platform]) err_('Instagram ยังไม่เปิดให้บริการ ตอนนี้รับเฉพาะลิงก์ Facebook Reel');
+  if (platform === 'instagram' && !/^\/(reel|reels|p|tv|share)\//.test(path + '/')) return null;
+  if (platform === 'facebook' && host !== 'fb.watch' && path === '/') return null;
+  let keep = '';
+  if (platform === 'facebook' && query) {
+    const ps = query.slice(1).split('&').filter(p => /^(v|story_fbid|id|video_id)=/.test(p));
+    if (ps.length) keep = '?' + ps.sort().join('&');
+  }
+  if (host === 'fb.com') host = 'facebook.com';
+  return { url: 'https://' + mm[2].toLowerCase() + mm[3] + query, norm: host + path.toLowerCase() + keep, platform: platform };
+}
+
+/* ---------- ชื่อสินค้า / หลักฐาน ---------- */
+function normName_(s) {
+  s = String(s || '').normalize('NFC').toLowerCase();
+  s = s.replace(/\.{3,}|…/g, '');
+  s = s.replace(/[()[\]{}（）【】「」『』<>〈〉《》]/g, '');
+  try { s = s.replace(/\p{Extended_Pictographic}/gu, ''); } catch (e) { /* ข้าม */ }
+  s = s.replace(/[‍️⃣\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}]/gu, '');
+  s = s.replace(/\s+/g, '');
+  return s;
+}
+function bigramSim_(a, b) {
+  if (a === b) return 1; if (a.length < 2 || b.length < 2) return 0;
+  const m = {}; for (let i = 0; i < a.length - 1; i++) { const g = a.substr(i, 2); m[g] = (m[g] || 0) + 1; }
+  let inter = 0; for (let i = 0; i < b.length - 1; i++) { const g = b.substr(i, 2); if (m[g] > 0) { m[g]--; inter++; } }
+  return (2 * inter) / (a.length - 1 + b.length - 1);
+}
+function exactNorm_(s) {
+  return String(s == null ? '' : s).normalize('NFC').replace(/[­​-‏‪-‮⁠-⁤﻿￼]/g, '').replace(/\s+/g, ' ').trim();
+}
+function matchName_(given, expected) {
+  const a = exactNorm_(given), b = exactNorm_(expected);
+  if (!a || !b) return { ok: false, score: 0 };
+  if (a === b) return { ok: true, score: 1 };
+  return { ok: false, score: bigramSim_(normName_(a), normName_(b)) };
+}
+
+/* ---------- คลิก ---------- */
+function myClickStats_(c, date, uid) {
+  return memo_(c, 'Clicks|my|' + date + '|' + uid, async () => {
+    const map = {}, t = {};
+    (await sel_(c, 'SELECT "videoId", COUNT(*) AS n, MAX("ts") AS t FROM "Clicks" WHERE "uid"=? AND "boardDate"=? GROUP BY "videoId"', uid, date)).forEach(r => { map[r.videoId] = r.n; t[r.videoId] = r.t; });
+    return { map: map, t: t };
+  });
+}
+async function myClicks_(c, date, uid) { return (await myClickStats_(c, date, uid)).map; }
+async function myTimes_(c, date, uid) { return (await myClickStats_(c, date, uid)).t; }
+const videoClicks_ = (c, date, videoId) => sel_(c, 'SELECT "ts","uid","viewerGroupId","channel" FROM "Clicks" WHERE "boardDate"=? AND "videoId"=? ORDER BY rowid', date, videoId);
+async function hasClicks_(c, date, videoId) { return (await sel_(c, 'SELECT 1 AS x FROM "Clicks" WHERE "videoId"=? LIMIT 1', videoId)).length > 0; }
+function videoViewers_(c, date) {
+  return loose_('vv:' + date, 60000, async () => {
+    const out = {}; (await sel_(c, 'SELECT "videoId", COUNT(DISTINCT "uid") AS n FROM "Clicks" WHERE "boardDate"=? GROUP BY "videoId"', date)).forEach(r => { out[r.videoId] = r.n; });
+    return out;
+  });
+}
+async function recordVisit_(c, m) {
+  // เดิมใช้แคช 6 ชั่วโมงกันบันทึกซ้ำ: ถ้ายังไม่มีแถวของคนนี้ในวันนี้ภายใน 6 ชั่วโมงล่าสุด จึงบันทึกเพิ่ม
+  const d = today_(); const since = ts_(new Date(now_().getTime() - 6 * 3600000));
+  await exec_(c, 'INSERT INTO "Visits" ("date","ts","uid","groupId") SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM "Visits" WHERE "date"=? AND "uid"=? AND "ts" > ?)', d, ts_(), m.uid, m.groupId, d, m.uid, since);
+  forget_(c, 'Visits');
+}
+
+/* ------------------------------------------------------------------ */
+/* คำนวณผลรายวัน (ตามวันของบอร์ด)                                      */
+/* ------------------------------------------------------------------ */
+function computeDayLoose_(c, date) { return loose_('dayL:' + date, 60000, () => computeDay_(c, date)); }
+async function computeDay_(c, date) {
+  const vids = await dayVideos_(c, date, true);
+  const live = vids.filter(v => v.status === 'active');
+  const cut = cutoff_(c); const prev = addDays_(date, -1);
+  // สรุปคลิกด้วย SQL (ผลเท่ากับการวนอ่านคลิกทีละแถวแบบเดิม แต่ไม่ต้องส่งคลิกทั้งวันมาประมวลผลใน Worker)
+  const [vsRows, vgRows, hourRows, ccRows, visitsAll, boards, adjs, proofRows, allMembers] = await Promise.all([
+    sel_(c, 'SELECT "videoId", COUNT(*) AS total, COUNT(DISTINCT "uid") AS uniq, SUM(CASE WHEN "channel"=\'copy\' THEN 1 ELSE 0 END) AS cp FROM "Clicks" WHERE "boardDate"=? GROUP BY "videoId"', date),
+    sel_(c, 'SELECT "videoId","viewerGroupId", COUNT(*) AS total, COUNT(DISTINCT "uid") AS uniq FROM "Clicks" WHERE "boardDate"=? GROUP BY "videoId","viewerGroupId" ORDER BY MIN(rowid)', date),
+    sel_(c, 'SELECT "viewerGroupId", CASE WHEN "date"=? THEN substr("ts",12,2) ELSE \'p\' END AS h, COUNT(*) AS n FROM "Clicks" WHERE "boardDate"=? GROUP BY 1,2', date, date),
+    sel_(c, 'SELECT "uid", COUNT(*) AS n FROM "Clicks" WHERE "boardDate"=? GROUP BY "uid"', date),
+    sel_(c, 'SELECT "date","ts","uid" FROM "Visits" WHERE "date" BETWEEN ? AND ? ORDER BY rowid', prev, date),
+    boardsOf_(c, date),
+    sel_(c, 'SELECT * FROM "Adjustments" WHERE "videoDate"=? AND "status"=\'active\' ORDER BY rowid', date),
+    sel_(c, 'SELECT "uid","videoId","status" FROM "Proofs" WHERE "date" BETWEEN ? AND ? ORDER BY rowid', prev, date > today_() ? date : today_()),
+    members_(c),
+  ]);
+  const visits = visitsAll.filter(v => v.date === date || String(v.ts).slice(11, 16) >= cut);
+  const visited = {}; visits.forEach(v => { visited[v.uid] = 1; });
+
+  const home = {}; const postsBy = {};
+  vids.filter(v => v.isAdmin !== '1' && v.status !== 'deleted').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).forEach(v => {
+    postsBy[v.uid] = (postsBy[v.uid] || 0) + 1;
+    if (!home[v.uid]) home[v.uid] = v.boardId;
+  });
+  const boardLive = {}; live.filter(v => v.isAdmin !== '1').forEach(v => { (boardLive[v.boardId] = boardLive[v.boardId] || []).push(v); });
+
+  const vstat = {}; const hourly = {};
+  vids.forEach(v => { vstat[v.videoId] = { total: 0, uniq: 0, byGroup: {}, copy: 0 }; });
+  vsRows.forEach(r => { const st = vstat[r.videoId]; if (st) { st.total = r.total; st.uniq = r.uniq; st.copy = r.cp || 0; } });
+  vgRows.forEach(r => { const st = vstat[r.videoId]; if (st) st.byGroup[r.viewerGroupId] = { total: r.total, unique: r.uniq }; });
+  hourRows.forEach(r => { hourly[r.viewerGroupId + '|' + r.h] = r.n; });
+  const clickCount = {}; ccRows.forEach(r => { clickCount[r.uid] = r.n; });
+
+  const proofBy = {}; proofRows.forEach(p => { (proofBy[p.uid] = proofBy[p.uid] || {})[p.videoId] = p.status; });
+  const mem = [];
+  allMembers.filter(m => m.role === 'member' && m.status === 'active' && m.approvedAt && m.approvedAt.slice(0, 10) <= date)
+    .forEach(m => {
+      const hb = home[m.uid] || '';
+      const hbo = hb ? boards.find(x => x.boardId === hb) : null;
+      const watch = hb ? live.filter(v => v.isAdmin === '1' && hbo && (v.groupId === '*' || v.groupId === hbo.groupId)).concat((boardLive[hb] || []).filter(v => v.uid !== m.uid)) : [];
+      const okp = proofBy[m.uid] || {};
+      let viewed = 0;
+      watch.forEach(v => { if (proofOk_(okp[v.videoId])) viewed++; });
+      const t = watch.length;
+      let st;
+      if (hb) st = viewed >= t ? STATUS.PASS : (viewed === 0 ? STATUS.NOHELP : STATUS.UNDER);
+      else if (m.postLockUntil && m.postLockUntil >= date && !(m.gateWaive && m.gateWaive >= date)) st = STATUS.LOCKED;
+      else st = (visited[m.uid] || clickCount[m.uid]) ? STATUS.NOPOST : STATUS.ABSENT;
+      const b = hb ? boards.find(x => x.boardId === hb) : null;
+      mem.push({
+        uid: m.uid, memberId: m.memberId, username: m.displayName || m.username, groupId: b ? b.groupId : m.groupId,
+        boardId: hb, boardNo: b ? b.boardNo : '', posts: postsBy[m.uid] || 0, viewed: viewed, target: t, missing: t - viewed,
+        status: st, clicksMade: clickCount[m.uid] || 0, lockUntil: m.postLockUntil || '',
+      });
+    });
+
+  const homeMembers = {}; mem.forEach(x => { if (x.boardId) (homeMembers[x.boardId] = homeMembers[x.boardId] || []).push(x.uid); });
+  const boardGroup = {}; boards.forEach(b => { boardGroup[b.boardId] = b.groupId; });
+  const adjSum = {}; adjs.forEach(a => { adjSum[a.videoId] = (adjSum[a.videoId] || 0) + Number(a.delta); });
+  const vlist = vids.map(v => {
+    const s = vstat[v.videoId]; const uniq = s.uniq;
+    let audience;
+    if (v.isAdmin === '1') audience = mem.filter(x => x.boardId && (v.groupId === '*' || boardGroup[x.boardId] === v.groupId)).length;
+    else audience = (homeMembers[v.boardId] || []).filter(u => u !== v.uid).length;
+    const byGroup = {}; Object.keys(s.byGroup).forEach(g => { byGroup[g] = { total: s.byGroup[g].total, unique: s.byGroup[g].unique }; });
+    return {
+      videoId: v.videoId, boardId: v.boardId, groupId: v.groupId, uid: v.uid, memberId: v.memberId,
+      title: v.title || '', proofType: ptype_(v), productName: v.productName, platform: v.platform, isAdmin: v.isAdmin === '1', status: v.status, slot: v.slot,
+      url: v.url, createdAt: v.createdAt, total: s.total, unique: uniq, repeat: s.total - uniq, copy: s.copy,
+      notYet: Math.max(0, audience - uniq), audience: audience, adjust: adjSum[v.videoId] || 0,
+      adjusted: s.total + (adjSum[v.videoId] || 0), byGroup: byGroup, boardDate: date,
+    };
+  });
+  return { date: date, computedAt: ts_(), members: mem, videos: vlist, boards: boards.map(b => { const o = Object.assign({}, b); delete o._free; return o; }), hourly: hourly };
+}
+
+
+/** ผลรายวันของสมาชิกคนเดียว (ตรรกะเดียวกับ computeDay_ แต่ไม่ต้องอ่านข้อมูลทั้งวัน) ใช้กับหน้าประวัติของฉัน */
+function memberDayLoose_(c, date, m) { return loose_('dayM:' + date + ':' + m.uid, 60000, () => memberDay_(c, date, m)); }
+async function memberDay_(c, date, m) {
+  if (!(m.role === 'member' && m.status === 'active' && m.approvedAt && m.approvedAt.slice(0, 10) <= date)) return null;
+  const cut = cutoff_(c); const prev = addDays_(date, -1);
+  const vids = await dayVideos_(c, date, true);
+  const live = vids.filter(v => v.status === 'active');
+  const [boards, vis, cnt, pr] = await Promise.all([
+    boardsOf_(c, date),
+    sel_(c, 'SELECT 1 AS x FROM "Visits" WHERE "uid"=? AND "date" BETWEEN ? AND ? AND ("date"=? OR substr("ts",12,5) >= ?) LIMIT 1', m.uid, prev, date, date, cut),
+    sel_(c, 'SELECT COUNT(*) AS n FROM "Clicks" WHERE "boardDate"=? AND "uid"=?', date, m.uid),
+    sel_(c, 'SELECT "videoId","status" FROM "Proofs" WHERE "uid"=? AND "date" BETWEEN ? AND ? ORDER BY rowid', m.uid, prev, date > today_() ? date : today_()),
+  ]);
+  const mine = vids.filter(v => v.uid === m.uid && v.isAdmin !== '1' && v.status !== 'deleted').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const hb = mine.length ? mine[0].boardId : '';
+  const hbo = hb ? boards.find(x => x.boardId === hb) : null;
+  const watch = hb ? live.filter(v => v.isAdmin === '1' && hbo && (v.groupId === '*' || v.groupId === hbo.groupId)).concat(live.filter(v => v.isAdmin !== '1' && v.boardId === hb && v.uid !== m.uid)) : [];
+  const okp = {}; pr.forEach(p => { okp[p.videoId] = p.status; });
+  let viewed = 0; watch.forEach(v => { if (proofOk_(okp[v.videoId])) viewed++; });
+  const t = watch.length; const clicksMade = cnt[0] ? cnt[0].n : 0;
+  let st;
+  if (hb) st = viewed >= t ? STATUS.PASS : (viewed === 0 ? STATUS.NOHELP : STATUS.UNDER);
+  else if (m.postLockUntil && m.postLockUntil >= date && !(m.gateWaive && m.gateWaive >= date)) st = STATUS.LOCKED;
+  else st = (vis.length || clicksMade) ? STATUS.NOPOST : STATUS.ABSENT;
+  const b = hb ? boards.find(x => x.boardId === hb) : null;
+  return {
+    uid: m.uid, memberId: m.memberId, username: m.displayName || m.username, groupId: b ? b.groupId : m.groupId,
+    boardId: hb, boardNo: b ? b.boardNo : '', posts: mine.length, viewed: viewed, target: t, missing: t - viewed,
+    status: st, clicksMade: clicksMade, lockUntil: m.postLockUntil || '',
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* LINE                                                                */
+/* ------------------------------------------------------------------ */
+async function verifyLine_(c, idToken) {
+  const ch = getSetting_(c, 'lineChannelId');
+  if (!ch || !getSetting_(c, 'liffId')) err_('ยังไม่ได้ตั้งค่า LINE ในหน้าแอดมิน', 'LINE_OFF');
+  if (!idToken || idToken.length > 4000) err_('เข้าสู่ระบบด้วย LINE ไม่สำเร็จ ลองใหม่อีกครั้ง', 'LINE_EXPIRED');
+  const res = await fetch('https://api.line.me/oauth2/v2.1/verify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ id_token: idToken, client_id: ch }).toString() });
+  let body = {}; try { body = JSON.parse(await res.text()); } catch (e) { body = {}; }
+  if (res.status !== 200 || !body.sub) {
+    if (/expired/i.test(String(body.error_description || ''))) err_('การยืนยันตัวตนกับ LINE หมดเวลา', 'LINE_EXPIRED');
+    err_('ยืนยันตัวตนกับ LINE ไม่สำเร็จ (' + (body.error_description || res.status) + ')', 'LINE_FAIL');
+  }
+  if (String(body.aud) !== String(ch)) err_('ยืนยันตัวตนกับ LINE ไม่สำเร็จ (ช่องทางไม่ตรง)', 'LINE_FAIL');
+  return { sub: String(body.sub), name: String(body.name || '') };
+}
+
+/* ------------------------------------------------------------------ */
+/* ตัวช่วยของ handler                                                   */
+/* ------------------------------------------------------------------ */
+function intRange_(a, b) { return v => /^\d+$/.test(v) && Number(v) >= a && Number(v) <= b; }
+function slimVideo_(c, v) {
+  return { videoId: v.videoId, memberId: v.memberId, name: nameByMemberId_(c, v.memberId), title: v.title, proofType: v.proofType, productName: v.productName, platform: v.platform, isAdmin: v.isAdmin, status: v.status, url: v.url, total: v.total, unique: v.unique, repeat: v.repeat, notYet: v.notYet, adjusted: v.adjusted, slot: v.slot, groupId: v.groupId };
+}
+function boardLabel_(c, day, boardId) {
+  if (boardId === '*') return 'ทุกบอร์ด';
+  const b = day.boards.find(x => x.boardId === boardId);
+  return b ? bName_(c, b) : boardId;
+}
+function publicSettings_(c, all) {
+  const s = c.settings; const keys = ['postUntil', 'viewFrom', 'viewUntil', 'maxMembers', 'adminClipsPerDay', 'maxPostsPerDay', 'lockDays', 'siteUrl'];
+  keys.push('liffId');
+  if (all) keys.push('proofSimilarity', 'shortNameWarn', 'lineChannelId', 'ig_postUntil', 'ig_viewFrom', 'ig_viewUntil', 'ig_maxMembers', 'ig_maxPostsPerDay', 'ig_adminClipsPerDay', 'ig_proofSimilarity');
+  const o = {}; keys.forEach(k => { o[k] = s[k] == null ? DEFAULT_SETTINGS[k] : s[k]; }); return o;
+}
+async function logBoard_(c, by, action, detail) {
+  await appendRows_(c, 'BoardLog', [{ date: today_(), ts: ts_(), by: by, action: action, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }]);
+}
+async function joinBoard_(c, m, g) {
+  const X = postDate_(c);
+  if (m.groupId === g.groupId) return { ok: true, msg: 'คุณอยู่ ' + g.name + ' แล้ว' };
+  const mine = await myVideos_(c, X, m.uid);
+  if (mine.length) {
+    const hb = await boardById_(c, X, mine[0].boardId);
+    return { ok: false, msg: 'วันที่ ' + thaiDate_(X) + ' คุณลงลิงก์ใน ' + (hb ? groupName_(c, hb.groupId) : 'บอร์ดเดิม') + ' แล้ว (วันละ 1 บอร์ด) ใช้ลิงก์ ' + g.name + ' ได้ในรอบถัดไป' };
+  }
+  m.groupId = g.groupId; m.requestedGroupId = ''; m.pendingGroupId = ''; m.pendingFrom = '';
+  await saveMember_(c, m);
+  return { ok: true, msg: 'เข้า ' + g.name + ' แล้ว ลงลิงก์ของวันที่ ' + thaiDate_(X) + ' ได้เลย' };
+}
+const findGroupByCode_ = (c, code) => c.groups.find(x => x.inviteCode === code && x.status === 'active');
+const memberByLine_ = async (c, sub) => (await sel_(c, 'SELECT * FROM "Members" WHERE "lineUserId"=? AND "status" != \'rejected\' ORDER BY rowid LIMIT 1', sub))[0] || null;
+async function usernameTaken_(c, u) { return (await sel_(c, 'SELECT 1 AS x FROM "Members" WHERE "username"=? LIMIT 1', u)).length > 0; }
+
+/* ------------------------------------------------------------------ */
+/* Handlers: ทุกตัวรับ (c, me, b)                                      */
+/* ------------------------------------------------------------------ */
+const PUBLIC = { ping: 1, config: 1, inviteInfo: 1, register: 1, login: 1, lineLogin: 1 };
+const ALLOW_MUSTCHANGE = { me: 1, changePassword: 1, logout: 1 };
+const PENDING_OK = { me: 1, changePassword: 1, logout: 1, linkLine: 1 };
+
+const HANDLERS = {
+  ping: async (c) => ({ pong: true, time: ts_(), version: APP_VERSION }),
+
+  config: async (c) => ({ liffId: getSetting_(c, 'liffId') || '', siteUrl: getSetting_(c, 'siteUrl') || '', version: APP_VERSION, platforms: PLATFORMS_ENABLED }),
+
+  lineLogin: async (c, _, b) => {
+    const info = await verifyLine_(c, String(b.idToken || ''));
+    const code = String(b.code || '').toUpperCase().trim();
+    return withLock_(c, async () => {
+      let m = await memberByLine_(c, info.sub);
+      if (m) {
+        if (m.status === 'suspended') err_('บัญชีถูกระงับ ติดต่อแอดมิน');
+        m.failCount = '0'; m.lockUntil = ''; await saveMember_(c, m);
+        let joinMsg = '';
+        if (code && m.role === 'member') { const g0 = findGroupByCode_(c, code); if (g0) joinMsg = (await joinBoard_(c, m, g0)).msg; }
+        const token = await createSession_(c, m.uid);
+        if (m.status === 'active' && m.role === 'member') await recordVisit_(c, m);
+        return { token: token, me: publicMember_(c, m), created: false, joinMsg: joinMsg };
+      }
+      if (!code) err_('บัญชี LINE นี้ยังไม่ได้สมัคร กดลิงก์บอร์ดที่แอดมินส่งให้', 'NEED_INVITE');
+      const g = findGroupByCode_(c, code);
+      if (!g) err_('ลิงก์บอร์ดไม่ถูกต้องหรือปิดแล้ว');
+      const base = 'line_' + info.sub.slice(-8).toLowerCase().replace(/[^a-z0-9]/g, '0'); let username = base; let k = 1;
+      while (await usernameTaken_(c, username)) { username = base.slice(0, 17) + '_' + (k++); }
+      const display = String(info.name || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) || username;
+      m = {
+        uid: await nextUid_(c), memberId: await nextMemberId_(c), username: username, displayName: display,
+        passHash: '', salt: newSalt_(), role: 'member', status: 'active', groupId: g.groupId,
+        requestedGroupId: '', pendingGroupId: '', pendingFrom: '', mustChange: '', failCount: '0', lockUntil: '',
+        createdAt: ts_(), approvedAt: ts_(), idHistory: '', notice: '', signupGroupId: g.groupId, lineUserId: info.sub,
+      };
+      await appendRows_(c, 'Members', [m]);
+      const token = await createSession_(c, m.uid);
+      return { token: token, memberId: m.memberId, groupName: g.name, me: publicMember_(c, m), created: true };
+    });
+  },
+
+  linkLine: async (c, me, b) => {
+    const info = await verifyLine_(c, String(b.idToken || ''));
+    return withLock_(c, async () => {
+      const other = (await sel_(c, 'SELECT * FROM "Members" WHERE "lineUserId"=? AND "uid" != ? AND "status" != \'rejected\' ORDER BY rowid LIMIT 1', info.sub, me.uid))[0];
+      if (other) err_('บัญชี LINE นี้ผูกกับรหัส ' + other.memberId + ' อยู่แล้ว');
+      const m = await memberByUid_(c, me.uid);
+      m.lineUserId = info.sub; await saveMember_(c, m);
+      return { me: publicMember_(c, m) };
+    });
+  },
+
+  inviteInfo: async (c, _, b) => {
+    const code = String(b.code || '').toUpperCase().trim();
+    const g = findGroupByCode_(c, code);
+    if (!g) err_('ลิงก์บอร์ดไม่ถูกต้องหรือปิดแล้ว');
+    return { groupId: g.groupId, groupName: g.name };
+  },
+
+  joinBoard: async (c, me, b) => {
+    if (me.role !== 'member') err_('บัญชีแอดมินไม่ต้องเข้าบอร์ด');
+    const code = String(b.code || '').toUpperCase().trim();
+    return withLock_(c, async () => {
+      const g = findGroupByCode_(c, code);
+      if (!g) err_('ลิงก์บอร์ดไม่ถูกต้องหรือปิดแล้ว');
+      const m = await memberByUid_(c, me.uid);
+      const r = await joinBoard_(c, m, g);
+      if (!r.ok) err_(r.msg, 'BOARD_TAKEN');
+      return { me: publicMember_(c, m), boardName: g.name, msg: r.msg };
+    });
+  },
+
+  register: async (c, _, b) => {
+    const code = String(b.code || '').toUpperCase().trim();
+    const display = String(b.username || '').trim();
+    const username = display.toLowerCase();
+    const pw = String(b.password || '');
+    if (!validUsername_(username)) err_('ชื่อผู้ใช้ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข หรือ _ ยาว 4–20 ตัว');
+    if (pw.length < 8) err_('รหัสผ่านต้องมีอย่างน้อย 8 ตัว');
+    return withLock_(c, async () => {
+      const g = findGroupByCode_(c, code);
+      if (!g) err_('ลิงก์บอร์ดไม่ถูกต้องหรือปิดแล้ว');
+      if ((await sel_(c, 'SELECT 1 AS x FROM "Members" WHERE "username"=? AND "status" != \'rejected\' LIMIT 1', username)).length) err_('ชื่อผู้ใช้นี้มีคนใช้แล้ว');
+      const salt = newSalt_();
+      const m = {
+        uid: await nextUid_(c), memberId: await nextMemberId_(c), username: username, displayName: display,
+        passHash: await hashPw_(pw, salt), salt: salt, role: 'member', status: 'active', groupId: g.groupId,
+        requestedGroupId: '', pendingGroupId: '', pendingFrom: '', mustChange: '', failCount: '0', lockUntil: '',
+        createdAt: ts_(), approvedAt: ts_(), idHistory: '', notice: '', signupGroupId: g.groupId,
+      };
+      await appendRows_(c, 'Members', [m]);
+      const token = await createSession_(c, m.uid);
+      return { token: token, memberId: m.memberId, groupName: g.name, me: publicMember_(c, m) };
+    });
+  },
+
+  login: async (c, _, b) => {
+    const login = String(b.login || '').trim();
+    const pw = String(b.password || '');
+    if (!login || !pw) err_('กรอกชื่อผู้ใช้และรหัสผ่าน');
+    return withLock_(c, async () => {
+      const key = login.toLowerCase(); const idKey = login.toUpperCase();
+      const m = (await sel_(c, 'SELECT * FROM "Members" WHERE "status" != \'rejected\' AND ("username"=? OR "memberId"=?) ORDER BY rowid LIMIT 1', key, idKey))[0];
+      if (!m) err_('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+      const nowMs = now_().getTime();
+      if (m.lockUntil && Number(m.lockUntil) > nowMs) {
+        const left = Math.ceil((Number(m.lockUntil) - nowMs) / 60000);
+        err_('ใส่รหัสผิดหลายครั้ง บัญชีถูกล็อก อีก ' + left + ' นาทีลองใหม่', 'LOCKED');
+      }
+      if ((await hashPw_(pw, m.salt)) !== m.passHash) {
+        const f = Number(m.failCount || 0) + 1;
+        if (f >= MAX_FAIL) { m.failCount = '0'; m.lockUntil = String(nowMs + LOCK_MIN * 60000); }
+        else { m.failCount = String(f); }
+        await saveMember_(c, m);
+        if (f >= MAX_FAIL) err_('ใส่รหัสผิด ' + MAX_FAIL + ' ครั้ง บัญชีถูกล็อก ' + LOCK_MIN + ' นาที', 'LOCKED');
+        err_('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (เหลืออีก ' + (MAX_FAIL - f) + ' ครั้ง)');
+      }
+      if (m.status === 'suspended') err_('บัญชีถูกระงับ ติดต่อแอดมิน');
+      m.failCount = '0'; m.lockUntil = ''; await saveMember_(c, m);
+      const token = await createSession_(c, m.uid);
+      if (m.status === 'active' && m.role === 'member') await recordVisit_(c, m);
+      return { token: token, me: publicMember_(c, m) };
+    });
+  },
+
+  logout: async (c, me) => {
+    await exec_(c, 'UPDATE "Sessions" SET "revoked"=? WHERE "token"=? AND "revoked"=\'\'', ts_(), me._token);
+    return { done: true };
+  },
+
+  me: async (c, me) => {
+    const d = today_();
+    return { me: publicMember_(c, me), today: d, todayThai: thaiDate_(d), time: hm_(), postDate: postDate_(c), settings: publicSettings_(c) };
+  },
+
+  changePassword: async (c, me, b) => {
+    const np = String(b.newPassword || '');
+    if (np.length < 8) err_('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัว');
+    return withLock_(c, async () => {
+      const m = await memberByUid_(c, me.uid);
+      if (m.mustChange !== '1' && m.passHash && (await hashPw_(String(b.oldPassword || ''), m.salt)) !== m.passHash) err_('รหัสผ่านเดิมไม่ถูกต้อง');
+      if ((await hashPw_(np, m.salt)) === m.passHash) err_('รหัสผ่านใหม่ต้องไม่ซ้ำรหัสเดิม');
+      m.salt = newSalt_(); m.passHash = await hashPw_(np, m.salt); m.mustChange = '';
+      await saveMember_(c, m);
+      await revokeSessions_(c, m.uid, me._token);
+      return { me: publicMember_(c, m) };
+    });
+  },
+
+  dismissNotice: async (c, me) => withLock_(c, async () => { const m = await memberByUid_(c, me.uid); m.notice = ''; await saveMember_(c, m); return { ok: 1 }; }),
+
+  requestMove: async (c, me, b) => withLock_(c, async () => {
+    const gid = String(b.groupId || '');
+    const m = await memberByUid_(c, me.uid);
+    if (gid && (!group_(c, gid) || gid === m.groupId)) err_('เลือกกลุ่มไม่ถูกต้อง');
+    m.requestedGroupId = gid; await saveMember_(c, m);
+    return { me: publicMember_(c, m) };
+  }),
+
+  /* ---------- สมาชิก: บอร์ด ---------- */
+  board: async (c, me) => {
+    const today = today_(); const tmr = addDays_(today, 1); const X = postDate_(c);
+    await ensureBoards_(c, X);
+    if (me.role === 'member') await recordVisit_(c, me);
+    const m = me;
+    const pend = await pendingDate_(c, m, X);
+    await Promise.all([preloadVideos_(c, [today, tmr, pend || today]), preloadBoards_(c, [today, tmr, pend || today])]);
+    const view = async d => {
+      const proofs = await proofsFor_(c, me.uid, d);
+      const hid = await viewBoardId_(c, d, me.uid, me.groupId); if (!hid) return null;
+      const hb = await boardById_(c, d, hid); if (!hb) return null;
+      const noPost = !(await homeBoardId_(c, d, me.uid));
+      const myc = await myClicks_(c, d, me.uid); const myt = await myTimes_(c, d, me.uid);
+      const peers = await watchList_(c, d, me.uid, hid);
+      const adm = await adminFor_(c, d, hb.groupId);
+      await loadNames_(c, peers.map(v => v.memberId));
+      const clip = v => ({ videoId: v.videoId, memberId: v.isAdmin === '1' ? 'Supporter' : v.memberId, name: v.isAdmin === '1' ? '' : nameByMemberId_(c, v.memberId), title: clipTitle_(v), proofType: ptype_(v), platform: v.platform, isAdmin: v.isAdmin === '1', clicks: myc[v.videoId] || 0, lastAt: myt[v.videoId] || '', proof: proofs[v.videoId] || '', date: d });
+      const work = adm.concat(peers);
+      const viewed = work.filter(v => proofOk_(proofs[v.videoId])).length;
+      return {
+        date: d, dateThai: thaiDate_(d), isToday: d === today, noPost: noPost, boardId: hid, name: bName_(c, hb), groupName: groupName_(c, hb.groupId),
+        startAt: d > today ? viewFrom_(c) : '',
+        canView: canViewBoard_(c, hb) || d === pend, catchUp: !!pend && d === pend && d < today, viewUntil: d === today ? hb.viewUntil : '23:59',
+        clips: adm.map(clip).concat(peers.map(clip)),
+        progress: { viewed: viewed, target: work.length, missing: work.length - viewed },
+        members: boardMembers_(await dayVideos_(c, d), hid), cap: memberCap_(c, hb),
+      };
+    };
+    const boards = (await Promise.all([pend && pend < today ? view(pend) : null, view(today), hm_() >= cutoff_(c) ? view(tmr) : null])).filter(Boolean);
+    const mine = await myVideos_(c, X, me.uid);
+    const g = await gate_(c, m, X);
+    const maxPosts = num_(c, 'maxPostsPerDay');
+    const vidsX = await dayVideos_(c, X);
+    let target = null;
+    if (mine.length) { const hb = await boardById_(c, X, mine[0].boardId); if (hb) target = { name: bName_(c, hb), free: null }; }
+    else { const ob = await pickBoard_(c, X, me.groupId, vidsX); if (ob) target = { name: bName_(c, ob), free: ob._free }; }
+    const first = (await groupBoards_(c, X, me.groupId))[0];
+    const posts = [];
+    for (const d of [today, tmr]) {
+      const vs = await myVideos_(c, d, me.uid);
+      const clicked = {};
+      if (vs.length) (await sel_(c, 'SELECT DISTINCT "videoId" FROM "Clicks" WHERE "videoId" IN (' + vs.map(() => '?').join(',') + ')', ...vs.map(v => v.videoId))).forEach(r => { clicked[r.videoId] = 1; });
+      for (const v of vs) {
+        const b = await boardById_(c, d, v.boardId);
+        posts.push({
+          videoId: v.videoId, date: d, dateThai: thaiDate_(d), url: v.url, title: v.title || '', proofType: ptype_(v), productName: v.productName, platform: v.platform,
+          boardName: b ? bName_(c, b) : '', status: v.status,
+          canEdit: canPostBoard_(c, b), canEditUrl: canPostBoard_(c, b) && !clicked[v.videoId],
+        });
+      }
+    }
+    const bdsX = (await boardsOf_(c, X)).slice().sort((a, z) => a.groupId.localeCompare(z.groupId));
+    return {
+      today: today, todayThai: thaiDate_(today), time: hm_(), cutoff: cutoff_(c), viewFrom: viewFrom_(c), me: publicMember_(c, m),
+      post: {
+        date: X, dateThai: thaiDate_(X), maxPosts: maxPosts, count: mine.length, left: Math.max(0, maxPosts - mine.length),
+        open: !!first && first.closed !== '1', gate: g, target: target,
+        canPost: g.ok && mine.length < maxPosts && !!target && !!first && first.closed !== '1',
+      },
+      boards: boards, myPosts: posts,
+      myBoard: groupName_(c, me.groupId),
+      groupBoards: bdsX.map(b => ({ name: bName_(c, b), members: boardMembers_(vidsX, b.boardId), cap: memberCap_(c, b) })),
+      groups: c.groups.filter(g => g.status === 'active' && g.groupId !== me.groupId).map(g => ({ groupId: g.groupId, name: g.name })),
+      shortNameWarn: num_(c, 'shortNameWarn'),
+    };
+  },
+
+  myClipStats: async (c, me) => {
+    const today = today_(); const out = [];
+    for (const d of [today, addDays_(today, 1)]) {
+      const mine = await myVideos_(c, d, me.uid); if (!mine.length) continue;
+      const vv = await videoViewers_(c, d); const vids = await dayVideos_(c, d);
+      mine.forEach(v => {
+        const audience = Math.max(0, boardMembers_(vids, v.boardId) - 1);
+        out.push({ videoId: v.videoId, date: d, dateThai: thaiDate_(d), title: v.title || '', productName: v.productName, viewers: vv[v.videoId] || 0, audience: audience, status: v.status });
+      });
+    }
+    return { items: out, updatedAt: hm_() };
+  },
+
+  postClip: async (c, me, b) => {
+    if (me.role !== 'member') err_('ใช้หน้าลงคลิปของแอดมิน');
+    const pu = parseClipUrl_(b.url);
+    if (!pu) err_('ลิงก์ไม่ถูกต้อง ต้องเป็นลิงก์ Facebook Reel');
+    const ptype = b.proofType === 'comment' ? 'comment' : 'cart';
+    const name = String(b.productName || '').trim().replace(/\s+/g, ' ');
+    if (name.length < (ptype === 'comment' ? 2 : 3)) err_(ptype === 'comment' ? 'กรุณาวางคอมเมนต์ที่ใช้เป็นหลักฐาน' : 'กรุณาวางชื่อสินค้าจากตะกร้า Shopee');
+    if (name.length > (ptype === 'comment' ? 400 : 300)) err_('ข้อความยาวเกินไป');
+    const title = String(b.title || '').trim().replace(/\s+/g, ' ');
+    if (title.length < 2) err_('กรุณาใส่ชื่อสินค้า (ชื่อที่เพื่อนจะเห็นบนบอร์ด)');
+    if (title.length > 100) err_('ชื่อสินค้ายาวเกินไป (ไม่เกิน 100 ตัวอักษร)');
+    return withLock_(c, async () => {
+      const X = postDate_(c);
+      await ensureBoards_(c, X);
+      const m = await memberByUid_(c, me.uid);
+      const g = await gate_(c, m, X);
+      if (!g.ok) err_(g.msg, g.code);
+      const vids = await dayVideos_(c, X);
+      const mine = vids.filter(v => v.uid === me.uid && v.isAdmin !== '1' && v.status !== 'deleted').sort((a, z) => String(a.createdAt).localeCompare(String(z.createdAt)));
+      if (mine.length >= num_(c, 'maxPostsPerDay')) err_('ลงลิงก์ของวันที่ ' + thaiDate_(X) + ' ครบ ' + num_(c, 'maxPostsPerDay') + ' ลิงก์แล้ว');
+      if (vids.some(v => v.normUrl === pu.norm && v.status !== 'deleted')) err_(mine.some(v => v.normUrl === pu.norm) ? 'ลงลิงก์นี้ไปแล้ว' : 'ลิงก์นี้มีคนลงไว้แล้วในวันนี้');
+      const first = (await groupBoards_(c, X, m.groupId))[0];
+      if (!first || first.closed === '1') err_('แอดมินปิดรับลิงก์ชั่วคราว');
+      let board;
+      if (mine.length) {
+        board = await boardById_(c, X, mine[0].boardId);
+        if (!canPostBoard_(c, board)) err_('บอร์ดของคุณปิดรับลิงก์แล้ว');
+      } else {
+        board = await pickBoard_(c, X, m.groupId, vids);
+        if (!board) err_(groupName_(c, m.groupId) + ' เต็มแล้ว ขอลิงก์บอร์ดอื่นจากแอดมิน');
+      }
+      const v = {
+        date: today_(), videoId: rid_('V'), boardId: board.boardId, groupId: board.groupId, uid: me.uid, memberId: m.memberId,
+        url: pu.url, platform: pu.platform, productName: name, isAdmin: '0', slot: String(mine.length + 1),
+        status: 'active', createdAt: ts_(), updatedAt: '', normUrl: pu.norm, boardDate: X, title: title, proofType: ptype,
+      };
+      await appendRows_(c, 'Videos', [v]);
+      if (m.lastBoardDate !== X) { m.lastBoardDate = X; await saveMember_(c, m); }
+      const warn = ptype === 'cart' && normName_(name).length < num_(c, 'shortNameWarn') ? 'ชื่อสินค้าสั้นผิดปกติ อาจพิมพ์เอง ควรคัดลอกจากตะกร้า Shopee' : '';
+      return { videoId: v.videoId, date: X, dateThai: thaiDate_(X), boardName: bName_(c, board), groupName: groupName_(c, board.groupId), slot: v.slot, warning: warn };
+    });
+  },
+
+  editClip: async (c, me, b) => withLock_(c, async () => {
+    const id = String(b.videoId || '');
+    const dates = isYmd_(b.date) ? [b.date] : [today_(), addDays_(today_(), 1)];
+    let date = null, row = null;
+    for (let i = 0; i < dates.length && !row; i++) { row = await videoRow_(c, dates[i], id); if (row) date = dates[i]; }
+    if (!row || row.status === 'deleted') err_('ไม่พบคลิป');
+    if (row.uid !== me.uid && me.role !== 'admin') err_('แก้ได้เฉพาะคลิปของตัวเอง');
+    const bd = row.isAdmin === '1' ? null : await boardById_(c, date, row.boardId);
+    if (me.role !== 'admin' && !canPostBoard_(c, bd)) err_('เลยเวลาแก้ไขลิงก์แล้ว');
+    const vids = await dayVideos_(c, date, true);
+    if (b.title != null) {
+      const t = String(b.title).trim().replace(/\s+/g, ' ');
+      if (t.length < 2 || t.length > 100) err_('ชื่อสินค้าที่แสดงไม่ถูกต้อง');
+      row.title = t;
+    }
+    if (b.proofType != null && ptype_({ proofType: b.proofType }) !== ptype_(row)) {
+      if (me.role !== 'admin' && await hasClicks_(c, date, row.videoId)) err_('มีคนกดดูคลิปนี้แล้ว เปลี่ยนวิธีตรวจหลักฐานไม่ได้ ติดต่อแอดมิน');
+      row.proofType = ptype_({ proofType: b.proofType });
+    }
+    if (b.productName != null) {
+      const name = String(b.productName).trim().replace(/\s+/g, ' ');
+      if (name.length < 2 || name.length > 400) err_('ข้อความสำหรับตรวจหลักฐานไม่ถูกต้อง');
+      row.productName = name;
+    }
+    if (b.url != null && String(b.url).trim()) {
+      const pu = parseClipUrl_(b.url); if (!pu) err_('ลิงก์ไม่ถูกต้อง ต้องเป็นลิงก์ Facebook Reel');
+      if (pu.norm !== row.normUrl) {
+        if (me.role !== 'admin' && await hasClicks_(c, date, row.videoId)) err_('มีคนกดดูคลิปนี้แล้ว แก้ลิงก์ไม่ได้ ติดต่อแอดมิน');
+        if (vids.some(x => x.normUrl === pu.norm && x.videoId !== row.videoId && x.status !== 'deleted')) err_('ลิงก์นี้มีคนลงไว้แล้วในวันนี้');
+        row.url = pu.url; row.normUrl = pu.norm; row.platform = pu.platform;
+      }
+    }
+    row.updatedAt = ts_(); await updateObj_(c, 'Videos', row);
+    videosChanged_(c, date);
+    if (me.role === 'admin') await logBoard_(c, me.memberId, 'editClip', { videoId: row.videoId, memberId: row.memberId, date: date });
+    return { videoId: row.videoId };
+  }),
+
+  deleteClip: async (c, me, b) => withLock_(c, async () => {
+    const id = String(b.videoId || '');
+    const dates = isYmd_(b.date) ? [b.date] : [today_(), addDays_(today_(), 1)];
+    let date = null, row = null;
+    for (let i = 0; i < dates.length && !row; i++) { row = await videoRow_(c, dates[i], id); if (row) date = dates[i]; }
+    if (!row || row.status === 'deleted') err_('ไม่พบคลิป');
+    if (row.uid !== me.uid || row.isAdmin === '1') err_('ลบได้เฉพาะคลิปของตัวเอง');
+    if (!canPostBoard_(c, await boardById_(c, date, row.boardId))) err_('เลยเวลาลบลิงก์แล้ว ติดต่อแอดมิน');
+    if (await hasClicks_(c, date, row.videoId)) err_('มีคนกดดูคลิปนี้แล้ว ลบไม่ได้ ติดต่อแอดมิน');
+    row.status = 'deleted'; row.updatedAt = ts_(); await updateObj_(c, 'Videos', row); videosChanged_(c, date);
+    return { videoId: row.videoId };
+  }),
+
+  openClip: async (c, me, b) => {
+    const id = String(b.videoId || '');
+    const channel = b.channel === 'copy' ? 'copy' : 'open';
+    const today = today_(); const dates = isYmd_(b.date) ? [b.date] : [today, addDays_(today, 1)];
+    let v = null, D = null;
+    for (let i = 0; i < dates.length && !v; i++) { v = (await dayVideos_(c, dates[i])).find(x => x.videoId === id) || null; if (v) D = dates[i]; }
+    if (!v || v.status !== 'active') err_('คลิปนี้ถูกพักหรือลบแล้ว');
+    if (me.role === 'admin') return { url: v.url, counted: false };
+    const homeId = await viewBoardId_(c, D, me.uid, me.groupId);
+    if (!homeId) err_('ยังไม่มีบอร์ดของกลุ่มคุณในวันนี้');
+    if (v.uid === me.uid) err_('นี่คือคลิปของคุณเอง');
+    const hb = await boardById_(c, D, homeId);
+    if (v.boardId !== homeId && !(v.isAdmin === '1' && hb && (v.groupId === '*' || v.groupId === hb.groupId))) err_('ดูได้เฉพาะคลิปในบอร์ดของคุณ');
+    if (!canViewBoard_(c, hb) && (await pendingDate_(c, me, postDate_(c))) !== D) err_(D > today ? 'ยังไม่ถึงเวลาเริ่มดูคลิป (เริ่ม ' + viewFrom_(c) + ' น.)' : 'หมดเวลาดูคลิปของบอร์ดนี้แล้ว');
+    await appendRows_(c, 'Clicks', [{ date: today, ts: ts_(), videoId: v.videoId, uid: me.uid, viewerGroupId: me.groupId, boardId: homeId, channel: channel, boardDate: D }]);
+    const map = await myClicks_(c, D, me.uid);
+    return { url: v.url, counted: true, clicks: map[v.videoId], date: D };
+  },
+
+  submitProof: async (c, me, b) => {
+    const today = today_();
+    const id = String(b.videoId || ''); const text = String(b.text || '').trim();
+    if (text.length < 2) err_('วางข้อความที่คัดลอกมาเป็นหลักฐาน');
+    if (text.length > 400) err_('ข้อความยาวเกินไป');
+    let v = null, D = null;
+    const dts = [today, addDays_(today, 1)]; if (isYmd_(b.date) && b.date < today) dts.unshift(b.date);
+    for (const d of dts) { if (!v) { v = (await dayVideos_(c, d)).find(x => x.videoId === id) || null; if (v) D = d; } }
+    if (!v || v.status !== 'active') err_('ไม่พบคลิป');
+    if (D < today && (await pendingDate_(c, me, postDate_(c))) !== D) err_('หมดเวลาส่งหลักฐานของบอร์ดนี้แล้ว');
+    const homeId = await viewBoardId_(c, D, me.uid, me.groupId); const hb = homeId ? await boardById_(c, D, homeId) : null;
+    if (!hb || v.uid === me.uid || (v.boardId !== homeId && !(v.isAdmin === '1' && (v.groupId === '*' || v.groupId === hb.groupId)))) err_('ส่งหลักฐานได้เฉพาะคลิปในบอร์ดของคุณ');
+    if (D > today && !canViewBoard_(c, hb)) err_('ยังไม่ถึงเวลาเริ่มส่งงาน (เริ่ม ' + viewFrom_(c) + ' น.)');
+    if (!(await myClicks_(c, D, me.uid))[id]) err_('กดดูคลิปก่อนส่งหลักฐาน');
+    return withLock_(c, async () => {
+      const ex = (await sel_(c, 'SELECT "status" FROM "Proofs" WHERE "uid"=? AND "videoId"=? AND "date" BETWEEN ? AND ? AND "status" IN (\'auto\',\'approved\') ORDER BY rowid LIMIT 1', me.uid, id, addDays_(D < today ? D : today, -1), today))[0];
+      if (ex) err_('ส่งหลักฐานคลิปนี้แล้ว (' + proofLabel_(ex.status) + ')');
+      const r = matchName_(text, v.productName);
+      const st = r.ok ? 'auto' : 'rejected';
+      await appendRows_(c, 'Proofs', [{ date: today, proofId: rid_('P'), videoId: id, uid: me.uid, text: text, score: r.score.toFixed(3), status: st, ts: ts_(), decidedBy: '', decidedAt: '',
+        ownerId: v.isAdmin === '1' ? 'Supporter' : v.memberId, clipTitle: clipTitle_(v), expected: v.productName, clipUrl: v.url, proofType: ptype_(v) }]);
+      return { status: st, label: proofLabel_(st), date: D, left: await workLeft_(c, me.uid, D) };
+    });
+  },
+
+  myHistory: async (c, me) => {
+    const d = today_(); const from = addDays_(d, -13);
+    const rows = await sel_(c, 'SELECT * FROM "DailyStats" WHERE "uid"=? AND "date" BETWEEN ? AND ? ORDER BY rowid', me.uid, from, addDays_(d, -1));
+    const out = rows.map(r => ({ date: r.date, dateThai: thaiDate_(r.date), memberId: r.memberId, viewed: Number(r.viewed), target: Number(r.target), posts: Number(r.posts), status: r.status, groupName: groupName_(c, r.groupId) }));
+    const live = await memberDayLoose_(c, d, me);
+    if (live) out.push({ date: d, dateThai: thaiDate_(d), memberId: live.memberId, viewed: live.viewed, target: live.target, posts: live.posts, status: live.status, groupName: groupName_(c, live.groupId), live: true });
+    const m = await memberByUid_(c, me.uid);
+    return { days: out.reverse(), lockUntil: m && m.postLockUntil >= d ? m.postLockUntil : '' };
+  },
+
+  /* ---------- แอดมิน ---------- */
+  adminOverview: async (c, me, b) => {
+    const date = isYmd_(b.date) ? b.date : today_();
+    if (date === today_()) await ensureBoards_(c, date);
+    const day = await computeDay_(c, date);
+    const gid = String(b.groupId || '');
+    const stats = date < today_() ? await sel_(c, 'SELECT * FROM "DailyStats" WHERE "date"=? ORDER BY rowid', date) : [];
+    const memRows = stats.length ? stats.map(s => ({ uid: s.uid, groupId: s.groupId, status: s.status, posts: Number(s.posts) })) : day.members;
+    const table = c.groups.filter(g => g.status === 'active').map(g => {
+      const ms = memRows.filter(x => x.groupId === g.groupId);
+      const cnt = st => ms.filter(x => x.status === st).length;
+      const gv = day.videos.filter(v => v.groupId === g.groupId && v.status === 'active');
+      let clicks = 0; day.videos.forEach(v => { const bg = v.byGroup[g.groupId]; if (bg) clicks += bg.total; });
+      return {
+        groupId: g.groupId, name: g.name, members: ms.length, posted: ms.filter(x => Number(x.posts) > 0).length,
+        pass: cnt(STATUS.PASS), under: cnt(STATUS.UNDER), nopost: cnt(STATUS.NOPOST), nohelp: cnt(STATUS.NOHELP), absent: cnt(STATUS.ABSENT), locked: cnt(STATUS.LOCKED),
+        clips: gv.length, clicks: clicks, boards: day.boards.filter(x => x.groupId === g.groupId).length,
+      };
+    });
+    const hours = []; for (let h = 0; h < 24; h++) { const hh = pad_(h, 2); let n = 0; Object.keys(day.hourly).forEach(k => { const p = k.split('|'); if (p[1] === hh && (!gid || p[0] === gid)) n += day.hourly[k]; }); hours.push(n); }
+    let early = 0; Object.keys(day.hourly).forEach(k => { const p = k.split('|'); if (p[1] === 'p' && (!gid || p[0] === gid)) early += day.hourly[k]; });
+    const pool = day.videos.filter(v => v.status === 'active' && !v.isAdmin && (!gid || v.groupId === gid));
+    const least = pool.slice().sort((a, b2) => a.unique - b2.unique).slice(0, 10).map(v => ({ videoId: v.videoId, memberId: v.memberId, productName: v.productName, unique: v.unique, audience: v.audience, board: boardLabel_(c, day, v.boardId), date: date }));
+    const sel = gid ? table.find(t => t.groupId === gid) : table.reduce((acc, t) => { Object.keys(t).forEach(k => { if (typeof t[k] === 'number') acc[k] = (acc[k] || 0) + t[k]; }); return acc; }, { name: 'ทุกกลุ่ม' });
+    const pend = (await members_(c)).filter(m => m.status === 'pending').length;
+    const lastSt = {}; (await sel_(c, 'SELECT "uid","videoId","status" FROM "Proofs" WHERE "date" BETWEEN ? AND ? ORDER BY rowid', addDays_(today_(), -1), today_())).forEach(p => { lastSt[p.uid + '|' + p.videoId] = p.status; });
+    const pp = Object.keys(lastSt).filter(k => lastSt[k] === 'rejected').length;
+    return { date: date, dateThai: thaiDate_(date), time: hm_(), postDate: postDate_(c), postDateThai: thaiDate_(postDate_(c)), table: table, selected: sel, hourly: hours, earlyClicks: early, least: least, pendingSignups: pend, pendingProofs: pp, archived: date < addDays_(today_(), -3) };
+  },
+
+  adminBoards: async (c, me, b) => {
+    const date = isYmd_(b.date) ? b.date : today_();
+    const gid = String(b.groupId || '');
+    const day = await computeDay_(c, date);
+    await loadAllNames_(c);
+    const bs = day.boards.filter(x => !gid || x.groupId === gid).sort((a, z) => (a.groupId + pad_(a.boardNo, 3)).localeCompare(z.groupId + pad_(z.boardNo, 3)));
+    const admin = day.videos.filter(v => v.isAdmin && v.status !== 'deleted' && (!gid || v.groupId === '*' || v.groupId === gid));
+    return {
+      date: date, dateThai: thaiDate_(date), postDate: postDate_(c),
+      boards: bs.map(bd => ({
+        boardId: bd.boardId, groupId: bd.groupId, groupName: groupName_(c, bd.groupId), name: bName_(c, bd),
+        viewUntil: bd.viewUntil, maxClips: bd.maxClips, closed: bd.closed === '1', cap: memberCap_(c, bd),
+        members: day.members.filter(m => m.boardId === bd.boardId).length,
+        clips: day.videos.filter(v => v.boardId === bd.boardId && v.status !== 'deleted').map(v => slimVideo_(c, v)),
+      })),
+      adminClips: admin.map(v => Object.assign(slimVideo_(c, v), { scope: v.groupId === '*' ? 'ทุกกลุ่ม' : groupName_(c, v.groupId) })),
+    };
+  },
+
+  adminPost: async (c, me, b) => {
+    const pu = parseClipUrl_(b.url);
+    if (!pu) err_('ลิงก์ไม่ถูกต้อง ต้องเป็นลิงก์ Facebook Reel');
+    const name = String(b.productName || '').trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 400) err_('กรุณาวางชื่อสินค้าหรือคอมเมนต์ที่ใช้ตรวจหลักฐาน');
+    const ptype = b.proofType === 'comment' ? 'comment' : 'cart';
+    const title = String(b.title || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+    const gid = String(b.groupId || '*') || '*';
+    if (gid !== '*' && !group_(c, gid)) err_('ไม่พบกลุ่ม');
+    const today = today_();
+    const date = isYmd_(b.date) ? b.date : postDate_(c);
+    if (date !== today && date !== addDays_(today, 1)) err_('ลงคลิปได้เฉพาะบอร์ดวันนี้หรือพรุ่งนี้');
+    return withLock_(c, async () => {
+      await ensureBoards_(c, date);
+      const vids = await dayVideos_(c, date);
+      const mine = vids.filter(v => v.isAdmin === '1' && v.status !== 'deleted');
+      if (mine.length >= num_(c, 'adminClipsPerDay')) err_('วันนี้ลงคลิปแอดมินครบ ' + num_(c, 'adminClipsPerDay') + ' คลิปแล้ว');
+      if (vids.some(v => v.normUrl === pu.norm && v.status !== 'deleted' && (v.isAdmin !== '1' || v.groupId === gid || gid === '*' || v.groupId === '*'))) err_('ลิงก์นี้ลงไว้แล้วในวันนั้น');
+      const v = {
+        date: today, videoId: rid_('A'), boardId: '*', groupId: gid, uid: me.uid, memberId: 'Supporter', url: pu.url,
+        platform: pu.platform, productName: name, isAdmin: '1', slot: String(mine.length + 1), status: 'active',
+        createdAt: ts_(), updatedAt: '', normUrl: pu.norm, boardDate: date, title: title, proofType: ptype,
+      };
+      await appendRows_(c, 'Videos', [v]);
+      await logBoard_(c, me.memberId, 'adminPost', { videoId: v.videoId, groupId: gid, date: date });
+      return { videoId: v.videoId, date: date, dateThai: thaiDate_(date), scope: gid === '*' ? 'ทุกกลุ่ม' : groupName_(c, gid), left: num_(c, 'adminClipsPerDay') - mine.length - 1 };
+    });
+  },
+
+  adminVideo: async (c, me, b) => {
+    const date = isYmd_(b.date) ? b.date : today_();
+    const day = await computeDay_(c, date);
+    const v = day.videos.find(x => x.videoId === String(b.videoId || ''));
+    if (!v) err_('ไม่พบคลิป');
+    const gid = String(b.groupId || '');
+    const clicks = await videoClicks_(c, date, v.videoId);
+    const per = {};
+    clicks.forEach(k => { const p = per[k.uid] = per[k.uid] || { uid: k.uid, count: 0, last: '', copy: 0, groupId: k.viewerGroupId }; p.count++; p.last = k.ts; if (k.channel === 'copy') p.copy++; });
+    const mm = {}; (await members_(c)).forEach(m => { mm[m.uid] = m; });
+    const bg = {}; day.boards.forEach(x => { bg[x.boardId] = x.groupId; });
+    let audience;
+    if (v.isAdmin) audience = day.members.filter(x => x.boardId && (v.groupId === '*' || bg[x.boardId] === v.groupId) && (!gid || x.groupId === gid));
+    else audience = day.members.filter(x => x.boardId === v.boardId && x.uid !== v.uid);
+    const clickers = Object.keys(per).map(u => Object.assign(per[u], { memberId: mm[u] ? mm[u].memberId : u, username: mm[u] ? (mm[u].displayName || mm[u].username) : '' }))
+      .filter(p => !gid || p.groupId === gid).sort((a, z) => z.count - a.count);
+    const notYet = audience.filter(x => !per[x.uid]).map(x => ({ uid: x.uid, memberId: x.memberId, username: x.username, groupId: x.groupId }));
+    const adjs = (await sel_(c, 'SELECT * FROM "Adjustments" WHERE "videoId"=? ORDER BY rowid', v.videoId)).map(a => Object.assign({}, a));
+    const proofs = (await sel_(c, 'SELECT * FROM "Proofs" WHERE "videoId"=? AND "date" BETWEEN ? AND ? ORDER BY rowid', v.videoId, addDays_(date, -1), date)).map(p => ({ proofId: p.proofId, memberId: mm[p.uid] ? mm[p.uid].memberId : p.uid, text: p.text, score: p.score, status: p.status, label: proofLabel_(p.status) }));
+    const byGroup = Object.keys(v.byGroup).map(g => ({ groupId: g, name: groupName_(c, g), total: v.byGroup[g].total, unique: v.byGroup[g].unique }));
+    return { date: date, dateThai: thaiDate_(date), video: Object.assign({}, v, { board: boardLabel_(c, day, v.boardId), groupName: v.isAdmin ? (v.groupId === '*' ? 'ทุกกลุ่ม' : groupName_(c, v.groupId)) : groupName_(c, v.groupId) }), byGroup: byGroup, clickers: clickers, notYet: notYet, adjustments: adjs, proofs: proofs };
+  },
+
+  adminSetVideoStatus: async (c, me, b) => withLock_(c, async () => {
+    const date = isYmd_(b.date) ? b.date : today_();
+    const st = String(b.status || '');
+    if (['active', 'paused', 'deleted'].indexOf(st) < 0) err_('สถานะไม่ถูกต้อง');
+    const row = await videoRow_(c, date, String(b.videoId || ''));
+    if (!row) err_('ไม่พบคลิป');
+    row.status = st; row.updatedAt = ts_(); await updateObj_(c, 'Videos', row); videosChanged_(c, date);
+    await logBoard_(c, me.memberId, 'videoStatus', { videoId: row.videoId, memberId: row.memberId, status: st, date: date });
+    return { videoId: row.videoId, status: st };
+  }),
+
+  adminAdjust: async (c, me, b) => withLock_(c, async () => {
+    const delta = Math.trunc(Number(b.delta));
+    const reason = String(b.reason || '').trim();
+    if (!delta) err_('ใส่จำนวนที่ต้องการปรับ (บวกหรือลบ)');
+    if (reason.length < 3) err_('ต้องใส่เหตุผลทุกครั้ง');
+    const date = isYmd_(b.date) ? b.date : today_();
+    const v = await videoRow_(c, date, String(b.videoId || ''));
+    if (!v) err_('ไม่พบคลิป');
+    const a = { date: today_(), adjId: rid_('J'), videoId: v.videoId, videoDate: date, delta: String(delta), reason: reason, by: me.memberId, ts: ts_(), status: 'active', cancelledBy: '', cancelledAt: '' };
+    await appendRows_(c, 'Adjustments', [a]); videosChanged_(c, date);
+    return { adjId: a.adjId };
+  }),
+
+  adminUndoAdjust: async (c, me, b) => withLock_(c, async () => {
+    const a = (await sel_(c, 'SELECT * FROM "Adjustments" WHERE "adjId"=? LIMIT 1', String(b.adjId || '')))[0];
+    if (!a) err_('ไม่พบรายการ');
+    if (a.status !== 'active') err_('รายการนี้ยกเลิกไปแล้ว');
+    a.status = 'cancelled'; a.cancelledBy = me.memberId; a.cancelledAt = ts_(); await updateObj_(c, 'Adjustments', a);
+    videosChanged_(c, a.videoDate);
+    return { adjId: a.adjId };
+  }),
+
+  adminAdjustments: async (c) => {
+    const rows = await sel_(c, 'SELECT * FROM "Adjustments" ORDER BY rowid DESC LIMIT 300');
+    return { items: rows.map(a => { const o = Object.assign({}, a); o.videoDateThai = thaiDate_(a.videoDate); return o; }) };
+  },
+
+  adminMembersToday: async (c, me, b) => {
+    const date = isYmd_(b.date) ? b.date : today_();
+    const gid = String(b.groupId || '');
+    const day = await computeDay_(c, date);
+    let rows;
+    if (date < today_()) {
+      rows = (await sel_(c, 'SELECT * FROM "DailyStats" WHERE "date"=? ORDER BY rowid', date)).map(s => ({ uid: s.uid, memberId: s.memberId, groupId: s.groupId, boardId: s.boardId, posts: Number(s.posts), viewed: Number(s.viewed), target: Number(s.target), status: s.status }));
+      const mm = {}; (await members_(c)).forEach(m => { mm[m.uid] = m; });
+      rows.forEach(r => { r.username = mm[r.uid] ? (mm[r.uid].displayName || mm[r.uid].username) : ''; r.missing = r.target - r.viewed; });
+      if (!rows.length) rows = day.members;
+    } else rows = day.members;
+    rows = rows.filter(r => !gid || r.groupId === gid).map(r => Object.assign({}, r, { board: r.boardId ? boardLabel_(c, day, r.boardId) : '-', groupName: groupName_(c, r.groupId) }));
+    const order = [STATUS.ABSENT, STATUS.NOPOST, STATUS.NOHELP, STATUS.UNDER, STATUS.PASS, STATUS.LOCKED];
+    rows.sort((a, z) => order.indexOf(a.status) - order.indexOf(z.status) || a.memberId.localeCompare(z.memberId));
+    const counts = {}; order.forEach(s => { counts[s] = rows.filter(r => r.status === s).length; });
+    return { date: date, dateThai: thaiDate_(date), rows: rows, counts: counts, statuses: order };
+  },
+
+  adminSignups: async (c) => {
+    const rows = (await members_(c)).filter(m => m.status === 'pending');
+    return { items: rows.map(m => ({ uid: m.uid, memberId: m.memberId, username: m.username, groupId: m.groupId, groupName: groupName_(c, m.groupId), createdAt: m.createdAt })) };
+  },
+
+  adminDecideSignup: async (c, me, b) => withLock_(c, async () => {
+    const m = await memberByUid_(c, String(b.uid || ''));
+    if (!m || m.status !== 'pending') err_('ไม่พบผู้สมัครที่รออนุมัติ');
+    if (b.approve) {
+      const gid = String(b.groupId || m.groupId);
+      if (!group_(c, gid)) err_('ไม่พบกลุ่ม');
+      m.groupId = gid;
+      m.status = 'active'; m.approvedAt = ts_();
+    } else {
+      m.status = 'rejected';
+      await revokeSessions_(c, m.uid);
+    }
+    await saveMember_(c, m); videosChanged_(c, today_());
+    return { member: publicMember_(c, m) };
+  }),
+
+  adminProofs: async (c, me, b) => {
+    const status = String(b.status || 'rejected');
+    const from = addDays_(today_(), -2);
+    const [all, mems] = await Promise.all([
+      sel_(c, 'SELECT * FROM "Proofs" WHERE "date" BETWEEN ? AND ? ORDER BY rowid', from, today_()),
+      members_(c),
+      preloadVideos_(c, [addDays_(from, -1), from, addDays_(from, 1), today_(), addDays_(today_(), 1)]),
+    ]);
+    const okKey = {}; all.forEach(p => { if (proofOk_(p.status)) okKey[p.uid + '|' + p.videoId] = 1; });
+    const fixed = p => p.status !== 'approved' && p.status !== 'auto' && !!okKey[p.uid + '|' + p.videoId];
+    const rows = all.filter(p => status === 'all' || (status === 'ok' ? proofOk_(p.status) : (p.status === status && !fixed(p)))).reverse().slice(0, 300);
+    const mm = {}; const byCode = {}; mems.forEach(m => { mm[m.uid] = m; byCode[m.memberId] = m; });
+    const vmap = {};
+    for (const d of [addDays_(from, -1), from, addDays_(from, 1), today_(), addDays_(today_(), 1)]) (await dayVideos_(c, d)).forEach(v => { vmap[v.videoId] = v; });
+    const name = m => m ? (m.displayName || m.username) : '';
+    return {
+      items: rows.map(p => {
+        const v = vmap[p.videoId];
+        const ownerId = p.ownerId || (v ? (v.isAdmin === '1' ? 'Supporter' : v.memberId) : '');
+        const om = byCode[ownerId];
+        return {
+          proofId: p.proofId, date: p.date, dateThai: thaiDate_(p.date), memberId: mm[p.uid] ? mm[p.uid].memberId : p.uid, memberName: name(mm[p.uid]), text: p.text,
+          ownerId: ownerId, ownerName: ownerId === 'Supporter' ? 'Supporter' : name(om), clipTitle: p.clipTitle || (v ? clipTitle_(v) : ''), clipUrl: p.clipUrl || (v ? v.url : ''),
+          expected: p.expected || (v ? v.productName : ''), proofType: p.proofType || (v ? ptype_(v) : 'cart'),
+          score: p.score, status: p.status, label: fixed(p) ? 'ส่งใหม่แล้วผ่าน' : proofLabel_(p.status), fixed: fixed(p), ts: p.ts,
+        };
+      }),
+    };
+  },
+
+  adminDecideProof: async (c, me, b) => withLock_(c, async () => {
+    const id = String(b.proofId || '');
+    const from = addDays_(today_(), -2);
+    const p = (await sel_(c, 'SELECT * FROM "Proofs" WHERE "proofId"=? AND "date" BETWEEN ? AND ? LIMIT 1', id, from, today_()))[0];
+    if (!p) err_('ไม่พบหลักฐาน');
+    p.status = b.approve ? 'approved' : 'rejected'; p.decidedBy = me.memberId; p.decidedAt = ts_();
+    await updateObj_(c, 'Proofs', p);
+    return { proofId: id, status: p.status, label: proofLabel_(p.status) };
+  }),
+
+  adminMembers: async (c, me, b) => {
+    const gid = String(b.groupId || ''); const q = String(b.q || '').trim().toLowerCase();
+    const st = String(b.status || '');
+    const rows = (await members_(c)).filter(m => m.role === 'member' && m.status !== 'rejected' && (!gid || m.groupId === gid) && (!st || m.status === st)
+      && (!q || m.username.indexOf(q) >= 0 || String(m.displayName).toLowerCase().indexOf(q) >= 0 || m.memberId.toLowerCase().indexOf(q) >= 0 || (m.idHistory || '').toLowerCase().indexOf(q) >= 0));
+    const pd = postDate_(c);
+    return {
+      items: rows.map(m => ({
+        uid: m.uid, memberId: m.memberId, username: m.displayName || m.username, status: m.status, groupId: m.groupId, groupName: groupName_(c, m.groupId),
+        requestedGroupId: m.requestedGroupId, requestedGroupName: m.requestedGroupId ? groupName_(c, m.requestedGroupId) : '',
+        pendingGroupId: m.pendingGroupId, pendingGroupName: m.pendingGroupId ? groupName_(c, m.pendingGroupId) : '', pendingFrom: m.pendingFrom,
+        locked: !!(m.lockUntil && Number(m.lockUntil) > now_().getTime()), idHistory: m.idHistory, createdAt: m.createdAt,
+        line: !!m.lineUserId, loginName: m.username,
+        postLockUntil: m.postLockUntil && m.postLockUntil >= pd && !(m.gateWaive && m.gateWaive >= pd) ? m.postLockUntil : '',
+      })),
+    };
+  },
+
+  adminUnlockMember: async (c, me, b) => withLock_(c, async () => {
+    const m = await memberByUid_(c, String(b.uid || ''));
+    if (!m || m.role !== 'member') err_('ไม่พบสมาชิก');
+    const pd = postDate_(c);
+    m.postLockUntil = ''; m.gateWaive = pd; await saveMember_(c, m);
+    await logBoard_(c, me.memberId, 'unlockMember', { uid: m.uid, memberId: m.memberId, from: pd });
+    return { member: publicMember_(c, m), postDate: pd, postDateThai: thaiDate_(pd) };
+  }),
+
+  adminMoveMember: async (c, me, b) => withLock_(c, async () => {
+    const m = await memberByUid_(c, String(b.uid || ''));
+    if (!m || m.role !== 'member') err_('ไม่พบสมาชิก');
+    const gid = String(b.groupId || '');
+    if (gid === '') { m.pendingGroupId = ''; m.pendingFrom = ''; await saveMember_(c, m); return { member: publicMember_(c, m), cancelled: true }; }
+    if (!group_(c, gid)) err_('ไม่พบกลุ่ม');
+    if (gid === m.groupId) err_('สมาชิกอยู่กลุ่มนี้อยู่แล้ว');
+    const old = m.memberId; const oldGroup = m.groupId;
+    m.groupId = gid;
+    m.pendingGroupId = ''; m.pendingFrom = ''; m.requestedGroupId = '';
+    const X = postDate_(c); const hb = await homeBoardId_(c, X, m.uid);
+    m.notice = 'คุณถูกย้ายไป ' + groupName_(c, gid) + ' แล้ว' +
+      (hb ? ' ลิงก์ที่ลงไว้แล้วยังอยู่บอร์ดเดิม ลิงก์ถัดไปของวันที่ ' + thaiDate_(X) + ' จะอยู่บอร์ดเดิมด้วย' : '');
+    await saveMember_(c, m);
+    await logBoard_(c, me.memberId, 'moveMember', { uid: m.uid, from: oldGroup, to: gid, oldId: old, newId: m.memberId });
+    return { member: publicMember_(c, m), keptBoard: !!hb };
+  }),
+
+  adminResetPassword: async (c, me, b) => withLock_(c, async () => {
+    const m = await memberByUid_(c, String(b.uid || ''));
+    if (!m) err_('ไม่พบสมาชิก');
+    const tmp = tempPassword_();
+    m.salt = newSalt_(); m.passHash = await hashPw_(tmp, m.salt); m.mustChange = '1'; m.failCount = '0'; m.lockUntil = '';
+    await saveMember_(c, m); await revokeSessions_(c, m.uid);
+    await logBoard_(c, me.memberId, 'resetPassword', { uid: m.uid, memberId: m.memberId });
+    return { memberId: m.memberId, username: m.username, tempPassword: tmp };
+  }),
+
+  adminSetMemberStatus: async (c, me, b) => withLock_(c, async () => {
+    const m = await memberByUid_(c, String(b.uid || ''));
+    if (!m || m.role !== 'member') err_('ไม่พบสมาชิก');
+    const st = String(b.status || '');
+    if (['active', 'suspended'].indexOf(st) < 0) err_('สถานะไม่ถูกต้อง');
+    m.status = st; if (st === 'active' && !m.approvedAt) m.approvedAt = ts_();
+    if (st === 'active') { m.failCount = '0'; m.lockUntil = ''; }
+    await saveMember_(c, m);
+    if (st === 'suspended') await revokeSessions_(c, m.uid);
+    videosChanged_(c, today_());
+    await logBoard_(c, me.memberId, 'memberStatus', { uid: m.uid, status: st });
+    return { member: publicMember_(c, m) };
+  }),
+
+  adminGroups: async (c) => {
+    const ms = await members_(c);
+    return {
+      siteUrl: getSetting_(c, 'siteUrl'), liffId: getSetting_(c, 'liffId') || '',
+      items: c.groups.map(g => ({
+        groupId: g.groupId, name: g.name, inviteCode: g.inviteCode, status: g.status,
+        members: ms.filter(m => m.groupId === g.groupId && m.status === 'active' && m.role === 'member').length,
+        pending: ms.filter(m => m.groupId === g.groupId && m.status === 'pending').length,
+      })),
+    };
+  },
+
+  adminCreateGroup: async (c, me, b) => withLock_(c, async () => {
+    const name = String(b.name || '').trim();
+    const n = c.groups.reduce((mx, g) => Math.max(mx, Number(g.groupId)), 0) + 1;
+    if (n > 99) err_('สร้างกลุ่มได้สูงสุด 99 กลุ่ม');
+    const g = { groupId: pad_(n, 2), name: name || ('บอร์ด ' + n), inviteCode: inviteCode_(), status: 'active', nextSeq: '1', createdAt: ts_() };
+    await appendRows_(c, 'Groups', [g]); await forgetGroups_(c);
+    await logBoard_(c, me.memberId, 'createGroup', g.groupId);
+    return { group: g };
+  }),
+
+  adminRenameGroup: async (c, me, b) => withLock_(c, async () => {
+    const g = c.groups.find(x => x.groupId === String(b.groupId || ''));
+    const name = String(b.name || '').trim();
+    if (!g) err_('ไม่พบกลุ่ม'); if (!name || name.length > 40) err_('ชื่อกลุ่มต้องยาว 1–40 ตัว');
+    g.name = name; await updateObj_(c, 'Groups', g); await forgetGroups_(c);
+    return { groupId: g.groupId, name: name };
+  }),
+
+  adminRotateInvite: async (c, me, b) => withLock_(c, async () => {
+    const g = c.groups.find(x => x.groupId === String(b.groupId || ''));
+    if (!g) err_('ไม่พบกลุ่ม');
+    g.inviteCode = inviteCode_(); await updateObj_(c, 'Groups', g); await forgetGroups_(c);
+    await logBoard_(c, me.memberId, 'rotateInvite', g.groupId);
+    return { groupId: g.groupId, inviteCode: g.inviteCode };
+  }),
+
+  adminSettings: async (c) => ({ settings: publicSettings_(c, true) }),
+
+  adminSaveSettings: async (c, me, b) => withLock_(c, async () => {
+    const s = b.settings || {};
+    const allowed = { postUntil: isHM_, viewFrom: isHM_, viewUntil: isHM_, maxClips: intRange_(2, 500), maxMembers: intRange_(2, 500), lockDays: intRange_(0, 60), adminClipsPerDay: intRange_(0, 200), maxPostsPerDay: intRange_(1, 5), target: intRange_(1, 500), proofSimilarity: v => Number(v) > 0 && Number(v) <= 1, shortNameWarn: intRange_(0, 200), siteUrl: v => v === '' || /^https:\/\/\S+$/.test(v), liffId: v => v === '' || /^\d{6,12}-[A-Za-z0-9]{4,20}$/.test(v), lineChannelId: v => v === '' || /^\d{6,12}$/.test(v) };
+    ['postUntil', 'viewFrom', 'viewUntil', 'maxMembers', 'maxPostsPerDay', 'adminClipsPerDay', 'proofSimilarity'].forEach(k => { allowed['ig_' + k] = allowed[k]; });
+    const changed = {};
+    for (const k of Object.keys(s)) {
+      if (!allowed[k]) continue; const v = String(s[k]).trim();
+      if (!allowed[k](v)) err_('ค่า ' + k + ' ไม่ถูกต้อง');
+      if (v !== getSetting_(c, k)) { await setSetting_(c, k, v); changed[k] = v; }
+    }
+    if (Object.keys(changed).length) await logBoard_(c, me.memberId, 'settings', changed);
+    return { settings: publicSettings_(c, true), changed: changed };
+  }),
+
+  adminBoardControl: async (c, me, b) => withLock_(c, async () => {
+    const date = postDate_(c);
+    await ensureBoards_(c, date);
+    const op = String(b.op || '');
+    const scope = b.scope === 'all' ? 'all' : 'group';
+    const gid = String(b.groupId || '');
+    if (scope === 'group' && !group_(c, gid)) err_('เลือกกลุ่มก่อน');
+    forget_(c, 'Boards');
+    const rows = (await sel_(c, 'SELECT * FROM "Boards" WHERE "date"=? AND "status" != \'deleted\' ORDER BY rowid', date)).filter(x => scope === 'all' || x.groupId === gid);
+    if (!rows.length) err_('ไม่พบบอร์ดที่เปิดรับลิงก์');
+    for (const r of rows) {
+      if (op === 'close') r.closed = '1';
+      else if (op === 'reopen') r.closed = '';
+      else if (op === 'set') {
+        if (b.maxMembers != null) { if (!intRange_(2, 500)(String(b.maxMembers))) err_('จำนวนคนต่อบอร์ดไม่ถูกต้อง'); r.maxClips = String(b.maxMembers); }
+      } else err_('คำสั่งไม่ถูกต้อง');
+      await updateObj_(c, 'Boards', r);
+    }
+    forget_(c, 'Boards'); videosChanged_(c, date);
+    await logBoard_(c, me.memberId, 'board:' + op, { date: date, scope: scope, groupId: gid, maxMembers: b.maxMembers });
+    return { date: date, dateThai: thaiDate_(date), updated: rows.length, boards: rows.map(r => ({ boardId: r.boardId, maxMembers: r.maxClips, closed: r.closed === '1' })) };
+  }),
+
+  adminDeleteBoard: async (c, me, b) => withLock_(c, async () => {
+    const id = String(b.boardId || '');
+    const date = id.slice(0, 10);
+    if (!isYmd_(date)) err_('ไม่พบบอร์ด');
+    const confirm = String(b.confirm || '').trim();
+    if (confirm !== thaiDate_(date) && confirm !== date) err_('พิมพ์วันที่ ' + thaiDate_(date) + ' เพื่อยืนยันการลบ');
+    const r = (await sel_(c, 'SELECT * FROM "Boards" WHERE "date"=? AND "boardId"=? AND "status" != \'deleted\' ORDER BY rowid LIMIT 1', date, id))[0];
+    if (!r) err_('ไม่พบบอร์ด');
+    r.status = 'deleted'; await updateObj_(c, 'Boards', r);
+    const upd = await exec_(c, 'UPDATE "Videos" SET "status"=\'deleted\',"updatedAt"=? WHERE "boardDate"=? AND "boardId"=? AND "status" != \'deleted\'', ts_(), date, id);
+    const n = (upd && upd.meta && upd.meta.changes) || 0;
+    forget_(c, 'Boards'); videosChanged_(c, date);
+    await logBoard_(c, me.memberId, 'deleteBoard', { boardId: id, clips: n });
+    return { boardId: id, clipsRemoved: n };
+  }),
+
+  adminBoardLog: async (c) => {
+    const rows = await sel_(c, 'SELECT * FROM "BoardLog" ORDER BY rowid DESC LIMIT 200');
+    return { items: rows.map(r => ({ ts: r.ts, by: r.by, action: r.action, detail: r.detail })) };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* เส้นทางคำสั่ง                                                         */
+/* ------------------------------------------------------------------ */
+async function route_(c, b) {
+  const a = String(b.action || '');
+  if (!Object.prototype.hasOwnProperty.call(HANDLERS, a)) err_('ไม่รู้จักคำสั่ง ' + a);
+  const H = HANDLERS[a];
+  await init_(c);
+  if (PUBLIC[a]) return H(c, null, b);
+  const sm = await sessionMember_(c, String(b.token || ''));
+  if (!sm) err_('กรุณาเข้าสู่ระบบใหม่', 'AUTH');
+  if (!sm.found) err_('ไม่พบบัญชี', 'AUTH');
+  const me = sm.me;
+  if (me.status === 'suspended') err_('บัญชีถูกระงับ ติดต่อแอดมิน', 'AUTH');
+  if (me.status === 'rejected') err_('การสมัครไม่ได้รับอนุมัติ', 'AUTH');
+  if (me.mustChange === '1' && !ALLOW_MUSTCHANGE[a]) err_('กรุณาตั้งรหัสผ่านใหม่ก่อน', 'MUSTCHANGE');
+  if (me.status === 'pending' && !PENDING_OK[a]) err_('บัญชีรออนุมัติจากแอดมิน', 'PENDING');
+  if (a.indexOf('admin') === 0 && me.role !== 'admin') err_('ไม่มีสิทธิ์', 'FORBIDDEN');
+  me._token = String(b.token);
+  return H(c, me, b);
+}
+
+/* ------------------------------------------------------------------ */
+/* งานรายวัน (Cron Trigger แทน dailyJob ของ Apps Script)                */
+/* ------------------------------------------------------------------ */
+async function insertJson_(c, name, objs) {
+  const cols = SCHEMA[name];
+  for (let i = 0; i < objs.length; i += 200) {
+    const part = objs.slice(i, i + 200).map(o => cols.map(k => o[k] == null ? '' : String(o[k])));
+    await exec_(c, 'INSERT INTO ' + q_(name) + ' (' + cols.map(q_).join(',') + ') SELECT ' + cols.map((k, j) => 'json_extract(value,\'$[' + j + ']\')').join(',') + ' FROM json_each(?)', JSON.stringify(part));
+  }
+  forget_(c, name);
+}
+async function applyMoves_(c, today) {
+  const rows = await sel_(c, 'SELECT * FROM "Members" WHERE "pendingGroupId" != \'\' AND "pendingFrom" != \'\' AND "pendingFrom" <= ? ORDER BY rowid', today);
+  for (const m of rows) {
+    m.groupId = m.pendingGroupId;
+    m.notice = 'คุณถูกย้ายไป ' + groupName_(c, m.groupId) + ' ตั้งแต่ ' + thaiDate_(today);
+    m.pendingGroupId = ''; m.pendingFrom = ''; m.requestedGroupId = '';
+    await saveMember_(c, m);
+  }
+  return rows.length;
+}
+async function dailyJob(env) {
+  const c = newCtx(env); await init_(c);
+  const log = [];
+  await withLock_(c, async () => {
+    const today = today_();
+    let last = getSetting_(c, 'lastStatsDate') || addDays_(today, -2);
+    if (last < addDays_(today, -4)) last = addDays_(today, -4);
+    for (let d = addDays_(last, 1); d < today; d = addDays_(d, 1)) {
+      if (c.q > 30) { log.push('หยุดพักก่อน (จำกัดจำนวนคำสั่งต่อรอบ) จะทำต่อในรอบถัดไป'); break; }
+      c.memo = {};
+      const day = await computeDay_(c, d);
+      const rows = day.members.map(m => ({ date: d, uid: m.uid, memberId: m.memberId, groupId: m.groupId, boardId: m.boardId, posts: String(m.posts), viewed: String(m.viewed), target: String(m.target), status: m.status, clicksMade: String(m.clicksMade), computedAt: ts_() }));
+      await insertJson_(c, 'DailyStats', rows);
+      await setSetting_(c, 'lastStatsDate', d);
+      log.push('stats ' + d + ': ' + rows.length);
+    }
+    c.memo = {};
+    log.push('moves: ' + await applyMoves_(c, today));
+    const del = await exec_(c, 'DELETE FROM "Sessions" WHERE "revoked" != \'\' OR CAST("expiresAt" AS INTEGER) <= ?', now_().getTime());
+    log.push('sessions removed: ' + ((del && del.meta && del.meta.changes) || 0));
+  });
+  c.memo = {};
+  await ensureBoards_(c, today_());
+  log.push('boards ok');
+  console.log(log.join(' | '));
+  return log;
+}
+
+/* ------------------------------------------------------------------ */
+/* เครื่องมือย้ายข้อมูลจาก Google Sheet (ใช้กับ ExportToCloudflare.gs)    */
+/* ------------------------------------------------------------------ */
+const MAX_ROWS_PER_CALL = 150;   // แพ็กเกจฟรีรันได้ไม่เกิน 50 คำสั่งต่อคำขอ
+const MAX_VARS = 100;            // D1 ผูกค่าได้ไม่เกิน 100 ตัวต่อคำสั่ง
+
+function json(o, status) { return new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } }); }
+
+async function initDb(env) {
+  // CREATE ... IF NOT EXISTS (ไม่ลบข้อมูล) + ทำให้คอลัมน์ boardDate ของข้อมูลเก่าไม่ว่าง (ค่าเดิมคือ boardDate หรือ date อยู่แล้ว)
+  const stmts = DDL.map(s => env.DB.prepare(s));
+  stmts.push(env.DB.prepare('UPDATE "Videos" SET "boardDate"="date" WHERE "boardDate"=\'\''));
+  stmts.push(env.DB.prepare('UPDATE "Clicks" SET "boardDate"="date" WHERE "boardDate"=\'\''));
+  await env.DB.batch(stmts);
+  return { ok: true, tables: Object.keys(SCHEMA).length, statements: DDL.length };
+}
+
+async function importRows(env, body) {
+  const t = String(body.table || '');
+  const cols = SCHEMA[t]; if (!cols) return { ok: false, error: 'ไม่รู้จักตาราง ' + t };
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  if (rows.length > MAX_ROWS_PER_CALL) return { ok: false, error: 'ส่งได้ไม่เกิน ' + MAX_ROWS_PER_CALL + ' แถวต่อครั้ง' };
+  const stmts = [];
+  if (body.reset) stmts.push(env.DB.prepare('DELETE FROM ' + q_(t)));
+  const per = Math.max(1, Math.floor(MAX_VARS / cols.length));
+  const verb = PK[t] ? 'INSERT OR REPLACE' : 'INSERT';
+  const head = verb + ' INTO ' + q_(t) + ' (' + cols.map(q_).join(',') + ') VALUES ';
+  const one = '(' + cols.map(() => '?').join(',') + ')';
+  const fixDate = t === 'Videos' || t === 'Clicks';
+  const unq = v => String(v == null ? '' : v).replace(/^'(?=[=+\-@])/, ''); // ชีตเติม ' หน้าค่าที่ขึ้นต้นด้วย = + - @ กันสูตร ระบบใหม่ไม่ต้องใช้
+  for (let i = 0; i < rows.length; i += per) {
+    const part = rows.slice(i, i + per);
+    const vals = []; part.forEach(r => cols.forEach(k => vals.push(k === 'boardDate' && fixDate && !r[k] ? String(r.date == null ? '' : r.date) : unq(r[k]))));
+    stmts.push(env.DB.prepare(head + part.map(() => one).join(',')).bind(...vals));
+  }
+  if (stmts.length > 50) return { ok: false, error: 'คำสั่งเกิน 50 ต่อครั้ง ลดจำนวนแถว' };
+  if (stmts.length) await env.DB.batch(stmts);
+  return { ok: true, table: t, inserted: rows.length };
+}
+
+async function counts(env) {
+  const out = {};
+  const rs = await env.DB.batch(Object.keys(SCHEMA).map(t => env.DB.prepare('SELECT COUNT(*) AS n FROM ' + q_(t))));
+  Object.keys(SCHEMA).forEach((t, i) => { out[t] = rs[i].results[0].n; });
+  return { ok: true, counts: out };
+}
+
+/* ------------------------------------------------------------------ */
+/* จุดเข้า                                                               */
+/* ------------------------------------------------------------------ */
+async function handleApi(request, env) {
+  const c = newCtx(env); let out;
+  try {
+    const body = JSON.parse((await request.text()) || '{}');
+    out = { ok: true, data: await route_(c, body) };
+  } catch (ex) {
+    out = { ok: false, error: ex.userMsg || ('ระบบขัดข้อง: ' + (ex && ex.message)), code: ex.code || 'ERR' };
+    if (!ex.userMsg) console.error(ex && ex.stack);
+  }
+  return json(out);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-max-age': '86400' } });
+    if (url.pathname.startsWith('/admin/')) {
+      if (!env.IMPORT_KEY || request.headers.get('x-import-key') !== env.IMPORT_KEY) return json({ ok: false, error: 'ไม่ได้รับอนุญาต' }, 401);
+      try {
+        if (url.pathname === '/admin/init' && request.method === 'POST') return json(await initDb(env));
+        if (url.pathname === '/admin/import' && request.method === 'POST') return json(await importRows(env, await request.json()));
+        if (url.pathname === '/admin/counts') return json(await counts(env));
+        if (url.pathname === '/admin/dailyjob' && request.method === 'POST') return json({ ok: true, log: await dailyJob(env) });
+      } catch (e) { return json({ ok: false, error: String(e && e.message || e) }, 500); }
+      return json({ ok: false, error: 'ไม่พบ' }, 404);
+    }
+    if (request.method === 'POST') return handleApi(request, env);
+    if (request.method === 'GET') return json({ ok: true, app: 'Reellife', backend: 'cloudflare', version: APP_VERSION, time: ts_() });
+    return json({ ok: false, error: 'ไม่พบ' }, 404);
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(dailyJob(env).catch(e => console.error('dailyJob', e && e.stack)));
+  },
+};
