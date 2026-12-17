@@ -172,11 +172,28 @@ function withTimeout(p, ms, msg) { return Promise.race([p, new Promise((_, rej) 
 function handleErr(e) { console.error(e); if (!e.handled) toast(e.message || 'เกิดข้อผิดพลาด', true); }
 
 /* ---------- modal ---------- */
-function openModal(inner) {
-  document.getElementById('modal').innerHTML = '<div class="modal-bg" data-act="bgclose"><div class="modal">' + inner + '</div></div>';
+function openModal(inner, sticky) {
+  document.getElementById('modal').innerHTML = '<div class="modal-bg"' + (sticky ? '' : ' data-act="bgclose"') + '><div class="modal">' + inner + '</div></div>';
 }
 function closeModal() { document.getElementById('modal').innerHTML = ''; }
 
+/* มือถือ: กดย้อนกลับครั้งเดียวไม่ออกจากเว็บ ต้องกดซ้ำอีกครั้งภายใน 2.5 วินาที (ถ้ามีหน้าต่างเปิดอยู่ ครั้งแรกจะปิดหน้าต่างก่อน) */
+function initBackGuard() {
+  if (window.__bg || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')) return; window.__bg = 1;
+  let last = 0, armed = false;
+  const arm = () => { try { history.pushState({ rlGuard: 1 }, '', location.href); } catch (e) { } };
+  // เบราว์เซอร์ข้ามรายการประวัติที่สร้างโดยไม่มีการสัมผัส จึงเริ่มกันหลังสัมผัสหน้าจอครั้งแรก
+  const first = () => { if (armed) return; armed = true; document.removeEventListener('pointerdown', first, true); arm(); };
+  document.addEventListener('pointerdown', first, true);
+  window.addEventListener('popstate', () => {
+    if (!armed) return;
+    const m = document.getElementById('modal');
+    if (m && m.innerHTML && !/data-act="skip"/.test(m.innerHTML)) { closeModal(); arm(); return; }
+    const now = Date.now();
+    if (now - last < 2500) { last = 0; history.back(); return; }
+    last = now; arm(); toast('กดย้อนกลับอีกครั้งเพื่อออก');
+  });
+}
 /* ---------- เริ่มระบบ ---------- */
 function readCode() {
   const p = new URLSearchParams(location.search);
@@ -190,6 +207,7 @@ async function boot() {
   S.code = readCode();
   if (API_URL.indexOf('http') !== 0) { app.innerHTML = '<div class="login"><div class="logo">Reellife</div><div class="alert bad" style="margin-top:20px">ยังไม่ได้ตั้งค่า API_URL<br>เปิดไฟล์ index.html แล้วแก้บรรทัด <span class="code">const API_URL</span> เป็น URL /exec ของ Apps Script</div></div>'; return; }
   app.innerHTML = '<div class="center"><b>Reellife</b><br>ช่วยกันดู ช่วยกันดัน</div>';
+  initBackGuard();
   // ยิงคำขอพร้อมกันทันที ไม่รอทีละขั้น
   const tok = localStorage.getItem('token');
   const cfgP = api('config', {}, true).then(c => { cset('cfg', c); S.cfg = c; return c; });
@@ -337,6 +355,8 @@ async function renderMember(load, quick) {
   const nb = (t, ic, lb) => '<button data-act="tab" data-t="' + t + '" class="' + (S.tab === t ? 'on' : '') + '"><span>' + ic + '</span>' + lb + '</button>';
   app.innerHTML = '<header class="top"><div class="brand">Reellife <small style="font-size:11px;font-weight:400;opacity:.75">เวอร์ชัน 5 (วางลิงก์)</small></div><div class="who">' + esc(S.me.username) + '<br>' + esc(S.me.memberId) + '</div></header>' +
     '<main class="wrap">' + noticeHtml() + body + '</main><nav class="nav">' + nb('board', '🎬', 'บอร์ด') + nb('post', '➕', 'วางลิงก์') + nb('me', '👤', 'ของฉัน') + '</nav>';
+  if (S.cur === undefined) { const x = cget('cur'); S.cur = (x && x.t === tokId() && Date.now() - x.ts < 6 * 3600000) ? x : null; }
+  if (S.cur && S.tab === 'board' && !document.getElementById('modal').innerHTML) { if (curValid()) showCur(); else setCur(null); }
 }
 async function refresh() { try { S.board = await api('board'); S.me = S.board.me; S.hist = null; saveBoard(); lastSync = Date.now(); await renderMember(false); } catch (e) { handleErr(e); } }
 function noticeHtml() {
@@ -366,6 +386,22 @@ function tabBoard() {
   });
   return h;
 }
+/* ป๊อบอัพคลิปที่กำลังดู: เด้งขึ้นหลังกดเปิดคลิป ค้างอยู่จนกว่าจะส่งหลักฐานผ่านหรือกดข้ามไปก่อน */
+function setCur(c) { S.cur = c; cset('cur', c ? Object.assign({ t: tokId(), ts: Date.now() }, c) : null); }
+function curValid() {
+  const c = S.cur; if (!c || !S.board) return false;
+  for (const b of S.board.boards) { const v = b.clips.find(x => x.videoId === c.id); if (v) return b.canView && !proofDone(v.proof); }
+  return false;
+}
+function showCur() {
+  const c = S.cur; if (!c) return; const L = ptOf(c.ptype);
+  openModal('<h3>ส่งหลักฐานคลิปนี้</h3><div><span class="chip ' + (c.ptype === 'comment' ? 'warn' : 'ok') + '">' + L.chip + '</span></div>' +
+    '<div class="linkbox" style="margin-top:6px">' + esc(c.title) + '</div>' +
+    '<div class="alert info" style="margin-top:8px">' + esc(L.how) + ' ต้องตรงทุกตัวอักษร</div><div id="proofMsg"></div>' +
+    '<form data-form="proof"><input type="hidden" name="videoId" value="' + esc(c.id) + '"><input type="hidden" name="date" value="' + esc(c.date) + '"><label>' + esc(L.field) + '</label><textarea name="text" required></textarea>' +
+    '<div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">ส่งหลักฐาน</button></div></form>' +
+    '<div class="row" style="margin-top:8px"><a class="btn grow" target="_blank" rel="noopener" href="' + esc(c.url) + '">เปิดคลิปอีกครั้ง</a><button type="button" class="btn grow" data-act="skip">ข้ามไปก่อน</button></div>', true);
+}
 function clipHtml(c, b) {
   const done = proofDone(c.proof); const pf = PROOF[c.proof];
   const can = b.canView;
@@ -374,8 +410,8 @@ function clipHtml(c, b) {
     '<div class="name" style="margin-top:4px">' + esc(c.title) + '</div>' +
     '<div class="sub">กดดูแล้ว ' + c.clicks + ' ครั้ง ' + (pf ? '· <span class="chip ' + pf[1] + '">' + pf[0] + '</span>' : '') + '</div>' +
     '<div class="row">' +
-    '<button class="btn sm pri" data-act="open" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '"' + (can ? '' : ' disabled') + '>เปิดคลิป</button>' +
-    '<button class="btn sm" data-act="copyLink" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '"' + (can ? '' : ' disabled') + '>คัดลอกลิงก์</button>' +
+    '<button class="btn sm pri" data-act="open" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '" data-title="' + esc(c.title) + '" data-ptype="' + esc(c.proofType) + '"' + (can ? '' : ' disabled') + '>เปิดคลิป</button>' +
+    '<button class="btn sm" data-act="copyLink" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '" data-title="' + esc(c.title) + '" data-ptype="' + esc(c.proofType) + '"' + (can ? '' : ' disabled') + '>คัดลอกลิงก์</button>' +
     (!done ? '<button class="btn sm" data-act="proofForm" data-id="' + esc(c.videoId) + '" data-date="' + esc(c.date) + '" data-title="' + esc(c.title) + '" data-ptype="' + esc(c.proofType) + '"' + (c.clicks > 0 ? '' : ' disabled title="กดเปิดคลิปก่อน"') + '>ส่งหลักฐาน</button>' : '') +
     '</div></div>';
 }
@@ -605,10 +641,15 @@ const ACT = {
   linkLine: () => { sessionStorage.setItem('linkLine', '1'); if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else location.reload(); },
   open: async d => {
     const w = window.open('', '_blank');
-    try { const r = await api('openClip', { videoId: d.id, date: d.date }); if (w) w.location.href = r.url; else openModal('<h3>เปิดคลิป</h3><p>เบราว์เซอร์บล็อกหน้าต่างใหม่ กดลิงก์นี้เพื่อเปิด</p><a class="btn pri block" target="_blank" rel="noopener" href="' + esc(r.url) + '">เปิดคลิป</a><button class="btn block" style="margin-top:8px" data-act="close">ปิด</button>'); await refresh(); }
+    try {
+      const r = await api('openClip', { videoId: d.id, date: d.date });
+      if (w) w.location.href = r.url; else toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กดปุ่ม "เปิดคลิปอีกครั้ง" ในหน้าต่างนี้', true);
+      setCur({ id: d.id, date: d.date, title: d.title || '', ptype: d.ptype || 'cart', url: r.url }); showCur(); await refresh();
+    }
     catch (e) { if (w) w.close(); throw e; }
   },
-  copyLink: async d => { const r = await api('openClip', { videoId: d.id, date: d.date, channel: 'copy' }); await copyText(r.url); await refresh(); },
+  copyLink: async d => { const r = await api('openClip', { videoId: d.id, date: d.date, channel: 'copy' }); await copyText(r.url); setCur({ id: d.id, date: d.date, title: d.title || '', ptype: d.ptype || 'cart', url: r.url }); showCur(); await refresh(); },
+  skip: () => { setCur(null); closeModal(); },
   proofForm: d => openModal('<h3>ส่งหลักฐาน</h3><div class="hint">คลิป</div><div class="linkbox" style="margin-top:2px">' + esc(d.title) + '</div>' +
     '<div class="alert info" style="margin-top:8px">' + esc(ptOf(d.ptype).how) + ' ต้องตรงทุกตัวอักษร</div><div id="proofMsg"></div>' +
     '<form data-form="proof"><input type="hidden" name="videoId" value="' + esc(d.id) + '"><input type="hidden" name="date" value="' + esc(d.date) + '"><label>' + esc(ptOf(d.ptype).field) + '</label><textarea name="text" required></textarea><div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">ส่งหลักฐาน</button><button type="button" class="btn" data-act="close">ยกเลิก</button></div></form>'),
@@ -652,9 +693,11 @@ const FORM = {
     const r = await api('submitProof', { videoId: f.videoId, date: f.date, text: f.text });
     if (r.status === 'rejected') {
       const box = document.getElementById('proofMsg');
-      if (box) box.innerHTML = '<div class="alert bad"><b>ไม่ผ่าน</b> ข้อความที่ส่งไม่ตรงกับของคลิปนี้ กลับไปเปิดคลิปดูอีกครั้ง คัดลอกให้ครบทุกตัวอักษร แล้วส่งใหม่</div>';
+      const sk = S.cur && S.cur.id === f.videoId ? ' หรือกด "ข้ามไปก่อน" แล้วกลับมาส่งทีหลังได้' : '';
+      if (box) box.innerHTML = '<div class="alert bad"><b>ไม่ผ่าน</b> ข้อความที่ส่งไม่ตรงกับของคลิปนี้ กลับไปเปิดคลิปดูอีกครั้ง คัดลอกให้ครบทุกตัวอักษร แล้วส่งใหม่' + sk + '</div>';
       toast('ไม่ผ่าน ส่งหลักฐานใหม่อีกครั้ง', true); await refresh(); return;
     }
+    if (S.cur && S.cur.id === f.videoId) setCur(null);
     closeModal(); toast('ผ่านแล้ว ✓'); refresh();
   },
   edit: async f => { const p = { videoId: f.videoId, date: f.date, title: f.title, proofType: f.proofType, productName: f.productName }; if (f.url && f.url !== f.origUrl) p.url = f.url; await api('editClip', p); closeModal(); toast('บันทึกแล้ว'); if (S.me && S.me.role === 'admin') renderAdmin(); else await refresh(); },
