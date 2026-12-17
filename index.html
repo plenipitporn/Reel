@@ -330,7 +330,7 @@ async function renderMember(load, quick) {
   if (load !== false) { app.innerHTML = '<div class="center">กำลังโหลด…</div>'; S.board = await api('board'); S.me = S.board.me; saveBoard(); lastSync = Date.now(); }
   // ข้อมูลเสริมของแท็บ โหลดเบื้องหลัง วาดหน้าก่อนไม่ต้องรอ
   const tab0 = S.tab;
-  if (tab0 === 'me' && !S.hist) api('myHistory').then(h => { S.hist = h; if (S.tab === 'me' && !document.getElementById('modal').innerHTML) renderMember(false); }).catch(handleErr);
+  if (tab0 === 'me' && !S.hist) Promise.all([api('myHistory'), api('myPastClips').catch(() => ({ items: [] }))]).then(([h, pc]) => { S.hist = h; S.pastClips = pc.items; if (S.tab === 'me' && !document.getElementById('modal').innerHTML) renderMember(false); }).catch(handleErr);
   if (tab0 === 'post' && !quick) api('myClipStats').then(st => { S.stats = {}; st.items.forEach(i => { S.stats[i.videoId] = i; }); if (S.tab === 'post' && !document.getElementById('modal').innerHTML && !document.querySelector('#app form :focus')) renderMember(false, true); }).catch(() => { });
   let body = '';
   if (S.tab === 'board') body = tabBoard(); else if (S.tab === 'post') body = tabPost(); else body = tabMe();
@@ -419,6 +419,15 @@ function tabMe() {
   if (!hs || !hs.days.length) h += '<div class="empty" style="padding:12px">ยังไม่มีประวัติ</div>';
   else h += '<div class="scroll"><table class="tbl"><tr><th>วันที่</th><th>บอร์ด</th><th class="n">ดู</th><th class="n">ลง</th><th>ผล</th></tr>' +
     hs.days.map(r => '<tr><td>' + esc(r.dateThai) + (r.live ? ' <span class="chip pri">วันนี้</span>' : '') + '</td><td>' + esc(r.groupName) + '</td><td class="n">' + r.viewed + '/' + r.target + '</td><td class="n">' + r.posts + '</td><td><span class="chip ' + stClass(r.status) + '">' + esc(r.status) + '</span></td></tr>').join('') + '</table></div>';
+  h += '</div><div class="card"><h3>คลิปที่ฉันเคยลง (ย้อนหลัง 7 วัน)</h3>';
+  const pcs = S.pastClips || [];
+  if (!pcs.length) h += '<div class="empty" style="padding:12px">ไม่มีคลิปในช่วงนี้</div>';
+  else pcs.forEach(v => {
+    h += '<div style="padding:10px 0;border-top:1px solid var(--line,#eee)"><div class="row sb"><b>' + esc(v.dateThai) + '</b><span class="chip ' + (v.status === 'active' ? 'ok' : 'warn') + '">' + (v.status === 'active' ? 'ปกติ' : 'พักไว้') + '</span></div>' +
+      '<div>' + esc(v.title || '-') + '</div><div class="meta">มีคนดู ' + v.viewers + '/' + v.audience + ' คน</div>' +
+      '<div class="hint" style="word-break:break-word">' + (v.proofType === 'comment' ? 'คอมเมนต์ที่ใช้ตรวจ' : 'ชื่อใน Shopee ที่ใช้ตรวจ') + ' (เห็นเฉพาะคุณ): ' + esc(v.productName) + '</div>' +
+      '<div class="linkbox" style="margin-top:6px">' + esc(v.url) + '</div></div>';
+  });
   h += '</div><div class="card"><h3>เข้าบอร์ดอื่น</h3><form data-form="joinCode"><label>รหัสเชิญ 6 ตัว</label><input name="code" autocapitalize="characters" maxlength="6" placeholder="เช่น AB23CD" required><div class="hint">ย้ายบอร์ดได้วันละ 1 บอร์ด ถ้าวางลิงก์ของรอบนี้แล้วต้องรอรอบถัดไป</div><button class="btn block" style="margin-top:10px" type="submit">เข้าบอร์ด</button></form></div>' +
     '<div class="card"><h3>บัญชี</h3><div class="row"><button class="btn" data-act="goChangePw">' + (me.hasPassword ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน') + '</button><button class="btn danger" data-act="logout">ออกจากระบบ</button></div></div>';
   return h;
@@ -445,11 +454,10 @@ async function aOverview() {
     '<div class="grid" style="margin-bottom:12px"><div class="stat"><b>' + d.pendingProofs + '</b><span>หลักฐานที่ยังไม่ผ่าน</span></div><div class="stat"><b>' + d.selected.members + '</b><span>สมาชิกวันนี้</span></div><div class="stat"><b>' + d.selected.posted + '</b><span>วางลิงก์แล้ว</span></div><div class="stat"><b>' + d.selected.pass + '</b><span>ผ่านเกณฑ์</span></div></div>' +
     '<div class="card"><h3>แยกตามบอร์ด</h3><div class="scroll"><table class="tbl"><tr><th>บอร์ด</th><th class="n">สมาชิก</th><th class="n">ลงแล้ว</th><th class="n">ผ่าน</th><th class="n">ไม่ครบ</th><th class="n">ยังไม่ส่งงาน</th><th class="n">ยังไม่ลง</th><th class="n">ไม่เข้า</th><th class="n">ล็อก</th><th class="n">คลิป</th><th class="n">คลิก</th></tr>' +
     d.table.map(t => '<tr><td>' + esc(t.name) + '</td><td class="n">' + t.members + '</td><td class="n">' + t.posted + '</td><td class="n">' + t.pass + '</td><td class="n">' + t.under + '</td><td class="n">' + t.nohelp + '</td><td class="n">' + t.nopost + '</td><td class="n">' + t.absent + '</td><td class="n">' + t.locked + '</td><td class="n">' + t.clips + '</td><td class="n">' + t.clicks + '</td></tr>').join('') + '</table></div></div>';
-  h += '<div class="card"><h3>คลิปที่คนดูน้อยสุด</h3>' + (d.least.length ? '<div class="scroll"><table class="tbl"><tr><th>เจ้าของ</th><th>สินค้า</th><th>บอร์ด</th><th class="n">ดู</th></tr>' + d.least.map(v => '<tr><td>' + esc(v.memberId) + '</td><td>' + esc(v.productName) + '</td><td>' + esc(v.board) + '</td><td class="n">' + v.unique + '/' + v.audience + '</td></tr>').join('') + '</table></div>' : '<div class="empty">ยังไม่มีข้อมูล</div>') + '</div>';
   try {
     const m = await api('adminMembersToday', { date: d.date });
     const P = 'ผ่านเกณฑ์';
-    const opts = [['', 'ทุกคนที่ยังมีงานค้าง'], ['ลงคลิปยังไม่ส่งงาน', 'ลงคลิปยังไม่ส่งงาน (ยังไม่ส่งหลักฐานเลย)'], ['ส่งงานไม่ครบ', 'ส่งงานไม่ครบ'], ['ไม่เข้าเลย', 'ไม่เข้าเลย'], ['ถูกล็อก', 'ถูกล็อก'], ['__all', 'ทุกสถานะ (รวมผ่านเกณฑ์)']];
+    const opts = [['', 'ทุกคนที่ยังมีงานค้าง'], ['ลงคลิปยังไม่ส่งงาน', 'ลงคลิปยังไม่ส่งงาน (ยังไม่ส่งหลักฐานเลย)'], ['ส่งงานไม่ครบ', 'ส่งงานไม่ครบ'], ['ถูกล็อก', 'ถูกล็อก'], ['__all', 'ทุกสถานะ (รวมผ่านเกณฑ์)']];
     const rows = m.rows.filter(r => S.astat === '__all' ? true : S.astat ? r.status === S.astat : r.status !== P);
     h += '<div class="card"><div class="row sb"><h3>รายชื่อสมาชิกรายคน</h3><select data-change="astat" style="width:auto">' + opts.map(o => '<option value="' + esc(o[0]) + '"' + (S.astat === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></div>' +
       '<div class="meta">' + m.statuses.map(s => esc(s) + ' ' + m.counts[s]).join(' · ') + '</div>' +
@@ -489,9 +497,9 @@ async function aPost() {
 }
 
 async function aProofs() {
-  const st = S.pfilter || 'rejected'; if (!S.pdate) S.pdate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); const d = await api('adminProofs', { status: st, date: S.pdate }); S.apAt = Date.now();
+  const st = S.pfilter || 'rejected'; if (!S.pdate) S.pdate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); const d = await api('adminProofs', { status: st, date: S.pdate === '*' ? '' : S.pdate }); S.apAt = Date.now();
   const opt = (v, t) => '<option value="' + v + '"' + (st === v ? ' selected' : '') + '>' + t + '</option>';
-  let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><div class="row"><button class="btn sm" data-act="arefresh">รีเฟรช</button><input type="date" value="' + esc(d.date || S.pdate) + '" min="' + esc(d.min) + '" max="' + esc(d.max) + '" data-change="pdate" style="width:auto"><select data-change="pfilter" style="width:auto">' + opt('rejected', 'ไม่ผ่าน') + opt('ok', 'ผ่านแล้ว') + opt('all', 'ทั้งหมด') + '</select></div></div>' +
+  let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><div class="row"><button class="btn sm" data-act="arefresh">รีเฟรช</button><button class="btn sm' + (S.pdate === '*' ? ' pri' : '') + '" data-act="pall">ทั้ง 3 วัน</button><input type="date" value="' + esc(d.date) + '" min="' + esc(d.min) + '" max="' + esc(d.max) + '" data-change="pdate" style="width:auto"><select data-change="pfilter" style="width:auto">' + opt('rejected', 'ไม่ผ่าน') + opt('ok', 'ผ่านแล้ว') + opt('all', 'ทั้งหมด') + '</select></div></div>' +
     '<div class="meta">ระบบตรวจอัตโนมัติ: ผ่านเมื่อชื่อที่ส่งตรงกับชื่อสินค้าที่เจ้าของคลิปกรอก ทุกตัวอักษร ถ้าไม่ตรงสมาชิกจะถูกแจ้งให้ส่งใหม่เอง แอดมินไม่ต้องกดอนุมัติ (เลือกวันที่ส่งหลักฐานได้ ย้อนหลังไม่เกิน 2 วัน)</div>';
   if (!d.items.length) return h + '<div class="card empty">ไม่มีรายการ</div>';
   const who = (name, id) => (name ? esc(name) + ' ' : '') + '<span class="code">' + esc(id || '-') + '</span>';
@@ -584,6 +592,7 @@ async function goTab(t) { S.tab = t; window.scrollTo(0, 0); if (t.indexOf('a_') 
 
 const ACT = {
   arefresh: () => renderAdmin(),
+  pall: () => { S.pdate = '*'; renderAdmin(); },
   bgclose: (d, el, e) => { if (e.target === el) closeModal(); },
   close: () => closeModal(),
   tab: d => goTab(d.t),
@@ -628,7 +637,7 @@ const CHG = {
   ptype: (v, el) => { const f = el.closest('form'); if (!f) return; const L = ptOf(v); f.querySelector('[data-pl]').innerHTML = L.label; f.querySelector('[name=productName]').placeholder = L.ph; f.querySelector('[data-ph]').textContent = L.hint; f.querySelector('[data-pd]').textContent = L.desc; },
   adate: v => { S.adate = v; renderAdmin(); },
   astat: v => { S.astat = v; renderAdmin(); },
-  pdate: v => { S.pdate = v || ''; renderAdmin(); },
+  pdate: v => { S.pdate = v || '*'; renderAdmin(); },
   pfilter: v => { S.pfilter = v; renderAdmin(); }
 };
 
