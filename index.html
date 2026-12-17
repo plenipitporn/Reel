@@ -489,15 +489,18 @@ async function aPost() {
 }
 
 async function aProofs() {
-  const st = S.pfilter || 'rejected'; const d = await api('adminProofs', { status: st });
+  const st = S.pfilter || 'rejected'; if (!S.pdate) S.pdate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); const d = await api('adminProofs', { status: st, date: S.pdate }); S.apAt = Date.now();
   const opt = (v, t) => '<option value="' + v + '"' + (st === v ? ' selected' : '') + '>' + t + '</option>';
-  let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><select data-change="pfilter" style="width:auto">' + opt('rejected', 'ไม่ผ่าน') + opt('ok', 'ผ่านแล้ว') + opt('all', 'ทั้งหมด') + '</select></div>' +
-    '<div class="meta">ระบบตรวจอัตโนมัติ: ผ่านเมื่อชื่อที่ส่งตรงกับชื่อสินค้าที่เจ้าของคลิปกรอก ทุกตัวอักษร ถ้าไม่ตรงสมาชิกจะถูกแจ้งให้ส่งใหม่เอง แอดมินไม่ต้องกดอนุมัติ (แสดงย้อนหลัง 2 วัน)</div>';
+  let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><div class="row"><button class="btn sm" data-act="arefresh">รีเฟรช</button><input type="date" value="' + esc(d.date || S.pdate) + '" min="' + esc(d.min) + '" max="' + esc(d.max) + '" data-change="pdate" style="width:auto"><select data-change="pfilter" style="width:auto">' + opt('rejected', 'ไม่ผ่าน') + opt('ok', 'ผ่านแล้ว') + opt('all', 'ทั้งหมด') + '</select></div></div>' +
+    '<div class="meta">ระบบตรวจอัตโนมัติ: ผ่านเมื่อชื่อที่ส่งตรงกับชื่อสินค้าที่เจ้าของคลิปกรอก ทุกตัวอักษร ถ้าไม่ตรงสมาชิกจะถูกแจ้งให้ส่งใหม่เอง แอดมินไม่ต้องกดอนุมัติ (เลือกวันที่ส่งหลักฐานได้ ย้อนหลังไม่เกิน 2 วัน)</div>';
   if (!d.items.length) return h + '<div class="card empty">ไม่มีรายการ</div>';
   const who = (name, id) => (name ? esc(name) + ' ' : '') + '<span class="code">' + esc(id || '-') + '</span>';
-  d.items.forEach(p => {
+  // คลิปเดียวกันของคนเดียวกัน แสดงการ์ดเดียว เฉพาะการส่งล่าสุด (รายการจากหลังบ้านเรียงใหม่สุดก่อน)
+  const seenP = {}; const items = [];
+  d.items.forEach(p => { const k = p.memberId + '|' + (p.clipUrl || (p.ownerId + '|' + p.clipTitle)); if (seenP[k]) { seenP[k].n++; return; } p.n = 1; seenP[k] = p; items.push(p); });
+  items.forEach(p => {
     const cls = p.fixed ? 'ok' : p.status === 'rejected' ? 'bad' : (p.status === 'pending' ? 'warn' : 'ok');
-    h += '<div class="card"><div class="row sb"><b>' + esc(p.ts) + '</b><span class="chip ' + cls + '">' + esc(p.label) + '</span></div>' +
+    h += '<div class="card"><div class="row sb"><b>' + esc(p.ts) + '</b>' + (p.n > 1 ? '<span class="hint">ส่ง ' + p.n + ' ครั้ง (แสดงครั้งล่าสุด)</span>' : '') + '<span class="chip ' + cls + '">' + esc(p.label) + '</span></div>' +
       '<table class="tbl" style="margin:6px 0"><tr><th style="width:96px">ผู้ส่งหลักฐาน</th><td>' + who(p.memberName, p.memberId) + '</td></tr>' +
       '<tr><th>เจ้าของคลิป</th><td>' + who(p.ownerName, p.ownerId) + '</td></tr>' +
       '<tr><th>คลิป</th><td><span class="chip ' + (p.proofType === 'comment' ? 'warn' : 'ok') + '">' + ptOf(p.proofType).chip + '</span> ' + esc(p.clipTitle || '-') + (p.clipUrl ? ' · <a href="' + esc(p.clipUrl) + '" target="_blank" rel="noopener">เปิดคลิป</a>' : '') + '</td></tr></table>' +
@@ -580,6 +583,7 @@ function showAdminTab() { renderAdmin(); }
 async function goTab(t) { S.tab = t; window.scrollTo(0, 0); if (t.indexOf('a_') === 0) renderAdmin(); else { S.hist = t === 'me' ? null : S.hist; await renderMember(false); } }
 
 const ACT = {
+  arefresh: () => renderAdmin(),
   bgclose: (d, el, e) => { if (e.target === el) closeModal(); },
   close: () => closeModal(),
   tab: d => goTab(d.t),
@@ -624,6 +628,7 @@ const CHG = {
   ptype: (v, el) => { const f = el.closest('form'); if (!f) return; const L = ptOf(v); f.querySelector('[data-pl]').innerHTML = L.label; f.querySelector('[name=productName]').placeholder = L.ph; f.querySelector('[data-ph]').textContent = L.hint; f.querySelector('[data-pd]').textContent = L.desc; },
   adate: v => { S.adate = v; renderAdmin(); },
   astat: v => { S.astat = v; renderAdmin(); },
+  pdate: v => { S.pdate = v || ''; renderAdmin(); },
   pfilter: v => { S.pfilter = v; renderAdmin(); }
 };
 
@@ -661,6 +666,8 @@ document.addEventListener('click', async e => {
   e.preventDefault();
   try { await fn(el.dataset, el, e); } catch (err) { handleErr(err); }
 });
+// กลับมาที่แท็บหลักฐานแล้วข้อมูลเก่ากว่า 1 นาที ให้โหลดใหม่ (ไม่โหลดเองตอนไม่ได้ดู เพื่อประหยัดโควตาฐานข้อมูล)
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.tab === 'a_proofs' && S.me && Date.now() - (S.apAt || 0) > 60000) renderAdmin(); });
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]'); if (!el) return;
   const fn = CHG[el.dataset.change]; if (fn) fn(el.value, el);
