@@ -497,9 +497,9 @@ async function aPost() {
 }
 
 async function aProofs() {
-  const st = S.pfilter || 'rejected'; if (!S.pdate) S.pdate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); const d = await api('adminProofs', { status: st, date: S.pdate === '*' ? '' : S.pdate }); S.apAt = Date.now();
+  const st = S.pfilter || 'rejected'; if (!S.pdate) S.pdate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); const d = await api('adminProofs', { status: st, date: S.pdate === '*' ? '' : S.pdate, groupId: S.pgroup || '' }); S.apAt = Date.now();
   const opt = (v, t) => '<option value="' + v + '"' + (st === v ? ' selected' : '') + '>' + t + '</option>';
-  let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><div class="row"><button class="btn sm" data-act="arefresh">รีเฟรช</button><button class="btn sm' + (S.pdate === '*' ? ' pri' : '') + '" data-act="pall">ทั้ง 3 วัน</button><input type="date" value="' + esc(d.date) + '" min="' + esc(d.min) + '" max="' + esc(d.max) + '" data-change="pdate" style="width:auto"><select data-change="pfilter" style="width:auto">' + opt('rejected', 'ไม่ผ่าน') + opt('ok', 'ผ่านแล้ว') + opt('all', 'ทั้งหมด') + '</select></div></div>' +
+  let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><div class="row"><button class="btn sm" data-act="arefresh">รีเฟรช</button><button class="btn sm' + (S.pdate === '*' ? ' pri' : '') + '" data-act="pall">ทั้ง 3 วัน</button><input type="date" value="' + esc(d.date) + '" min="' + esc(d.min) + '" max="' + esc(d.max) + '" data-change="pdate" style="width:auto"><select data-change="pgroup" style="width:auto"><option value="">ทุกบอร์ด</option>' + (d.groups || []).map(g => '<option value="' + esc(g.groupId) + '"' + (S.pgroup === g.groupId ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select><select data-change="pfilter" style="width:auto">' + opt('rejected', 'ไม่ผ่าน') + opt('ok', 'ผ่านแล้ว') + opt('all', 'ทั้งหมด') + '</select></div></div>' +
     '<div class="meta">ระบบตรวจอัตโนมัติ: ผ่านเมื่อชื่อที่ส่งตรงกับชื่อสินค้าที่เจ้าของคลิปกรอก ทุกตัวอักษร ถ้าไม่ตรงสมาชิกจะถูกแจ้งให้ส่งใหม่เอง แอดมินไม่ต้องกดอนุมัติ (เลือกวันที่ส่งหลักฐานได้ ย้อนหลังไม่เกิน 2 วัน)</div>';
   if (!d.items.length) return h + '<div class="card empty">ไม่มีรายการ</div>';
   const who = (name, id) => (name ? esc(name) + ' ' : '') + '<span class="code">' + esc(id || '-') + '</span>';
@@ -510,7 +510,7 @@ async function aProofs() {
     const cls = p.fixed ? 'ok' : p.status === 'rejected' ? 'bad' : (p.status === 'pending' ? 'warn' : 'ok');
     h += '<div class="card"><div class="row sb"><b>' + esc(p.ts) + '</b>' + (p.n > 1 ? '<span class="hint">ส่ง ' + p.n + ' ครั้ง (แสดงครั้งล่าสุด)</span>' : '') + '<span class="chip ' + cls + '">' + esc(p.label) + '</span></div>' +
       '<table class="tbl" style="margin:6px 0"><tr><th style="width:96px">ผู้ส่งหลักฐาน</th><td>' + who(p.memberName, p.memberId) + '</td></tr>' +
-      '<tr><th>เจ้าของคลิป</th><td>' + who(p.ownerName, p.ownerId) + '</td></tr>' +
+      (p.groupName ? '<tr><th>บอร์ด</th><td>' + esc(p.groupName) + '</td></tr>' : '') + '<tr><th>เจ้าของคลิป</th><td>' + who(p.ownerName, p.ownerId) + '</td></tr>' +
       '<tr><th>คลิป</th><td><span class="chip ' + (p.proofType === 'comment' ? 'warn' : 'ok') + '">' + ptOf(p.proofType).chip + '</span> ' + esc(p.clipTitle || '-') + (p.clipUrl ? ' · <a href="' + esc(p.clipUrl) + '" target="_blank" rel="noopener">เปิดคลิป</a>' : '') + '</td></tr></table>' +
       '<div class="hint">' + esc(ptOf(p.proofType).expected) + '</div><div class="linkbox" style="margin-top:2px">' + esc(p.expected || '-') + '</div>' +
       '<div class="hint">ที่สมาชิกส่งมา</div><div class="linkbox" style="margin-top:2px">' + esc(p.text) + '</div>' +
@@ -638,6 +638,7 @@ const CHG = {
   adate: v => { S.adate = v; renderAdmin(); },
   astat: v => { S.astat = v; renderAdmin(); },
   pdate: v => { S.pdate = v || '*'; renderAdmin(); },
+  pgroup: v => { S.pgroup = v || ''; renderAdmin(); },
   pfilter: v => { S.pfilter = v; renderAdmin(); }
 };
 
