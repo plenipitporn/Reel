@@ -393,6 +393,19 @@ function curValid() {
   for (const b of S.board.boards) { const v = b.clips.find(x => x.videoId === c.id); if (v) return b.canView && !proofDone(v.proof); }
   return false;
 }
+/* ลิงก์เปิดในแอป Facebook (มือถือ): กันกรณีลิงก์เด้งไปเปิดในเบราว์เซอร์ ซึ่งไม่มีปุ่มตะกร้า */
+function fbAppUrl(u) {
+  try {
+    const ua = navigator.userAgent || ''; const x = new URL(u);
+    if (!/(^|\.)facebook\.com$|(^|\.)fb\.com$|^fb\.watch$/i.test(x.hostname)) return '';
+    if (/Android/i.test(ua)) return 'intent://' + x.host + x.pathname + x.search + '#Intent;scheme=https;package=com.facebook.katana;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      const m = (x.pathname + x.search).match(/(?:reel|videos)\/(\d+)|[?&]v=(\d+)/);
+      return m ? 'fb://reel/' + (m[1] || m[2]) : 'fb://facewebmodal/f?href=' + encodeURIComponent(u);
+    }
+  } catch (e) { }
+  return '';
+}
 function showCur() {
   const c = S.cur; if (!c) return; const L = ptOf(c.ptype);
   openModal('<h3>ส่งหลักฐานคลิปนี้</h3><div><span class="chip ' + (c.ptype === 'comment' ? 'warn' : 'ok') + '">' + L.chip + '</span></div>' +
@@ -400,6 +413,7 @@ function showCur() {
     '<div class="alert info" style="margin-top:8px">' + esc(L.how) + ' ต้องตรงทุกตัวอักษร</div><div id="proofMsg"></div>' +
     '<form data-form="proof"><input type="hidden" name="videoId" value="' + esc(c.id) + '"><input type="hidden" name="date" value="' + esc(c.date) + '"><label>' + esc(L.field) + '</label><textarea name="text" required></textarea>' +
     '<div class="row" style="margin-top:12px"><button class="btn pri grow" type="submit">ส่งหลักฐาน</button></div></form>' +
+    (fbAppUrl(c.url) ? '<div class="row" style="margin-top:12px"><a class="btn grow" href="' + esc(fbAppUrl(c.url)) + '">เปิดในแอป Facebook (ถ้าเปิดแล้วไม่เจอปุ่มตะกร้า)</a></div>' : '') +
     '<div class="row" style="margin-top:8px"><a class="btn grow" target="_blank" rel="noopener" href="' + esc(c.url) + '">เปิดคลิปอีกครั้ง</a><button type="button" class="btn grow" data-act="skip">ข้ามไปก่อน</button></div>', true);
 }
 function clipHtml(c, b) {
