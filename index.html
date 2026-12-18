@@ -661,11 +661,16 @@ const ACT = {
   dismissNotice: async () => { await api('dismissNotice'); S.me.notice = ''; await renderMember(false); },
   linkLine: () => { sessionStorage.setItem('linkLine', '1'); if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else location.reload(); },
   open: async d => {
-    const w = window.open('', '_blank');
+    // มือถือ: พาเข้าแอป Facebook ตรงๆ (ไม่เปิดหน้าต่างเบราว์เซอร์) เครื่องคอมยังเปิดแท็บใหม่เหมือนเดิม
+    const mob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const w = mob ? null : window.open('', '_blank');
     try {
       const r = await api('openClip', { videoId: d.id, date: d.date });
-      if (w) w.location.href = r.url; else toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กดปุ่ม "เปิดคลิปอีกครั้ง" ในหน้าต่างนี้', true);
-      setCur({ id: d.id, date: d.date, title: d.title || '', ptype: d.ptype || 'cart', url: r.url }); showCur(); await refresh();
+      const app = mob ? fbAppUrl(r.url) : '';
+      setCur({ id: d.id, date: d.date, title: d.title || '', ptype: d.ptype || 'cart', url: r.url });
+      if (app) { showCur(); await refresh(); setTimeout(() => { location.href = app; }, 250); return; }
+      if (w) w.location.href = r.url; else if (mob) { const w2 = window.open(r.url, '_blank'); if (!w2) toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กดปุ่ม "เปิดคลิปอีกครั้ง" ในหน้าต่างนี้', true); } else toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กดปุ่ม "เปิดคลิปอีกครั้ง" ในหน้าต่างนี้', true);
+      showCur(); await refresh();
     }
     catch (e) { if (w) w.close(); throw e; }
   },
@@ -763,3 +768,4 @@ boot();
 </script>
 </body>
 </html>
+
