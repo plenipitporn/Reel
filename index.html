@@ -123,7 +123,7 @@ const API_URL = 'https://reellife-api.plenipitporn.workers.dev';
 /* ---------- ยูทิลิตี้ ---------- */
 const app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { me: null, cfg: {}, code: '', tab: 'board', liffOk: false, board: null, hist: null, stats: {}, adate: '', astat: '', adminTabs: null };
+const S = { me: null, cfg: {}, code: '', tab: 'board', liffOk: false, board: null, hist: null, stats: {}, adate: '', astat: '', agroup: '', adminTabs: null };
 let busy = 0, toastTimer = null;
 /* แคชในเครื่อง ใช้แสดงผลทันทีตอนเปิดแอป แล้วค่อยอัปเดตจากเซิร์ฟเวอร์ */
 function cget(k) { try { return JSON.parse(localStorage.getItem('rl_' + k) || 'null'); } catch (e) { return null; } }
@@ -483,15 +483,21 @@ async function renderAdmin() {
 }
 const dateIn = (v, ch) => '<input type="date" value="' + esc(v) + '" data-change="' + ch + '" style="width:auto">';
 
+async function boardSel() {
+  let g; try { g = (await api('adminGroups')).items.filter(x => x.status === 'active'); } catch (e) { g = []; }
+  if (S.agroup && !g.some(x => x.groupId === S.agroup)) S.agroup = '';
+  return { list: g, html: '<select data-change="agroup" style="width:auto"><option value="">ทุกบอร์ด</option>' + g.map(x => '<option value="' + esc(x.groupId) + '"' + (S.agroup === x.groupId ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' };
+}
 async function aOverview() {
-  const d = await api('adminOverview', { date: S.adate }); S.adate = d.date;
-  let h = '<div class="row sb"><h1 class="page">ภาพรวมวันที่ ' + esc(d.dateThai) + '</h1>' + dateIn(d.date, 'adate') + '</div>' +
+  const bs = await boardSel();
+  const d = await api('adminOverview', { date: S.adate, groupId: S.agroup }); S.adate = d.date;
+  let h = '<div class="row sb"><h1 class="page">ภาพรวมวันที่ ' + esc(d.dateThai) + '</h1>' + '<span class="row">' + bs.html + dateIn(d.date, 'adate') + '</span></div>' +
     '<div class="meta">เวลา ' + esc(d.time) + ' น. · กำลังรับลิงก์ของวันที่ ' + esc(d.postDateThai) + '</div>' +
     '<div class="grid" style="margin-bottom:12px"><div class="stat"><b>' + d.pendingProofs + '</b><span>หลักฐานที่ยังไม่ผ่าน</span></div><div class="stat"><b>' + d.selected.members + '</b><span>สมาชิกวันนี้</span></div><div class="stat"><b>' + d.selected.posted + '</b><span>วางลิงก์แล้ว</span></div><div class="stat"><b>' + d.selected.pass + '</b><span>ผ่านเกณฑ์</span></div></div>' +
     '<div class="card"><h3>แยกตามบอร์ด</h3><div class="scroll"><table class="tbl"><tr><th>บอร์ด</th><th class="n">สมาชิก</th><th class="n">ลงแล้ว</th><th class="n">ผ่าน</th><th class="n">ไม่ครบ</th><th class="n">ยังไม่ส่งงาน</th><th class="n">ยังไม่ลง</th><th class="n">ไม่เข้า</th><th class="n">ล็อก</th><th class="n">คลิป</th><th class="n">คลิก</th></tr>' +
-    d.table.map(t => '<tr><td>' + esc(t.name) + '</td><td class="n">' + t.members + '</td><td class="n">' + t.posted + '</td><td class="n">' + t.pass + '</td><td class="n">' + t.under + '</td><td class="n">' + t.nohelp + '</td><td class="n">' + t.nopost + '</td><td class="n">' + t.absent + '</td><td class="n">' + t.locked + '</td><td class="n">' + t.clips + '</td><td class="n">' + t.clicks + '</td></tr>').join('') + '</table></div></div>';
+    d.table.filter(t => !S.agroup || t.groupId === S.agroup).map(t => '<tr><td>' + esc(t.name) + '</td><td class="n">' + t.members + '</td><td class="n">' + t.posted + '</td><td class="n">' + t.pass + '</td><td class="n">' + t.under + '</td><td class="n">' + t.nohelp + '</td><td class="n">' + t.nopost + '</td><td class="n">' + t.absent + '</td><td class="n">' + t.locked + '</td><td class="n">' + t.clips + '</td><td class="n">' + t.clicks + '</td></tr>').join('') + '</table></div></div>';
   try {
-    const m = await api('adminMembersToday', { date: d.date });
+    const m = await api('adminMembersToday', { date: d.date, groupId: S.agroup });
     const P = 'ผ่านเกณฑ์';
     const opts = [['', 'ทุกคนที่ยังมีงานค้าง'], ['ลงคลิปยังไม่ส่งงาน', 'ลงคลิปยังไม่ส่งงาน (ยังไม่ส่งหลักฐานเลย)'], ['ส่งงานไม่ครบ', 'ส่งงานไม่ครบ'], ['ถูกล็อก', 'ถูกล็อก'], ['__all', 'ทุกสถานะ (รวมผ่านเกณฑ์)']];
     const rows = m.rows.filter(r => S.astat === '__all' ? true : S.astat ? r.status === S.astat : r.status !== P);
@@ -504,8 +510,9 @@ async function aOverview() {
 }
 
 async function aBoards() {
-  const d = await api('adminBoards', { date: S.adate }); S.adate = d.date; const live = d.date === d.postDate;
-  let h = '<div class="row sb"><h1 class="page">บอร์ดและคลิป · ' + esc(d.dateThai) + '</h1>' + dateIn(d.date, 'adate') + '</div>';
+  const bs = await boardSel();
+  const d = await api('adminBoards', { date: S.adate, groupId: S.agroup }); S.adate = d.date; const live = d.date === d.postDate;
+  let h = '<div class="row sb"><h1 class="page">บอร์ดและคลิป · ' + esc(d.dateThai) + '</h1><span class="row">' + bs.html + dateIn(d.date, 'adate') + '</span></div>';
   if (live) h += '<div class="card"><h3>ควบคุมบอร์ดที่เปิดรับลิงก์ (ทุกบอร์ด)</h3><div class="row"><button class="btn sm danger" data-act="bctl" data-op="close" data-scope="all">ปิดรับทั้งหมด</button><button class="btn sm" data-act="bctl" data-op="reopen" data-scope="all">เปิดรับทั้งหมด</button><button class="btn sm" data-act="bcap" data-scope="all">ตั้งจำนวนคนต่อบอร์ด</button></div></div>';
   d.boards.forEach(b => {
     h += '<div class="card"><div class="row sb"><h3>' + esc(b.name) + '</h3><span>' + (b.closed ? '<span class="chip bad">ปิดรับ</span>' : '<span class="chip ok">เปิดรับ</span>') + '</span></div><div class="meta">สมาชิก ' + b.members + '/' + b.cap + ' · ดูได้ถึง ' + esc(b.viewUntil) + ' น.</div>' +
@@ -678,6 +685,7 @@ const CHG = {
   ptype: (v, el) => { const f = el.closest('form'); if (!f) return; const L = ptOf(v); f.querySelector('[data-pl]').innerHTML = L.label; f.querySelector('[name=productName]').placeholder = L.ph; f.querySelector('[data-ph]').textContent = L.hint; f.querySelector('[data-pd]').textContent = L.desc; },
   adate: v => { S.adate = v; renderAdmin(); },
   astat: v => { S.astat = v; renderAdmin(); },
+  agroup: v => { S.agroup = v || ''; renderAdmin(); },
   pdate: v => { S.pdate = v || '*'; renderAdmin(); },
   pgroup: v => { S.pgroup = v || ''; renderAdmin(); },
   pfilter: v => { S.pfilter = v; renderAdmin(); }
