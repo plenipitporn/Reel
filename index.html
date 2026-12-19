@@ -508,14 +508,14 @@ async function aOverview() {
   let h = '<div class="row sb"><h1 class="page">ภาพรวมวันที่ ' + esc(d.dateThai) + '</h1>' + '<span class="row">' + bs.html + dateIn(d.date, 'adate') + '</span></div>' +
     '<div class="meta">เวลา ' + esc(d.time) + ' น. · กำลังรับลิงก์ของวันที่ ' + esc(d.postDateThai) + '</div>' +
     '<div class="grid" style="margin-bottom:12px"><div class="stat"><b>' + d.pendingProofs + '</b><span>หลักฐานที่ยังไม่ผ่าน</span></div><div class="stat"><b>' + d.selected.members + '</b><span>สมาชิกวันนี้</span></div><div class="stat"><b>' + d.selected.posted + '</b><span>วางลิงก์แล้ว</span></div><div class="stat"><b>' + d.selected.pass + '</b><span>ผ่านเกณฑ์</span></div></div>' +
-    '<div class="card"><h3>แยกตามบอร์ด</h3><div class="scroll"><table class="tbl"><tr><th>บอร์ด</th><th class="n">สมาชิก</th><th class="n">ลงแล้ว</th><th class="n">ผ่าน</th><th class="n">ไม่ครบ</th><th class="n">ยังไม่ส่งงาน</th><th class="n">ยังไม่ลง</th><th class="n">ไม่เข้า</th><th class="n">ล็อก</th><th class="n">คลิป</th><th class="n">คลิก</th></tr>' +
+    '<div class="card"><h3>แยกตามบอร์ด · ' + esc(d.dateThai) + '</h3><div class="scroll"><table class="tbl"><tr><th>บอร์ด</th><th class="n">สมาชิก</th><th class="n">ลงแล้ว</th><th class="n">ผ่าน</th><th class="n">ไม่ครบ</th><th class="n">ยังไม่ส่งงาน</th><th class="n">ยังไม่ลง</th><th class="n">ไม่เข้า</th><th class="n">ล็อก</th><th class="n">คลิป</th><th class="n">คลิก</th></tr>' +
     d.table.filter(t => !S.agroup || t.groupId === S.agroup).map(t => '<tr><td>' + esc(t.name) + '</td><td class="n">' + t.members + '</td><td class="n">' + t.posted + '</td><td class="n">' + t.pass + '</td><td class="n">' + t.under + '</td><td class="n">' + t.nohelp + '</td><td class="n">' + t.nopost + '</td><td class="n">' + t.absent + '</td><td class="n">' + t.locked + '</td><td class="n">' + t.clips + '</td><td class="n">' + t.clicks + '</td></tr>').join('') + '</table></div></div>';
   try {
     const m = await api('adminMembersToday', { date: d.date, groupId: S.agroup });
     const P = 'ผ่านเกณฑ์';
     const opts = [['', 'ทุกคนที่ยังมีงานค้าง'], ['ลงคลิปยังไม่ส่งงาน', 'ลงคลิปยังไม่ส่งงาน (ยังไม่ส่งหลักฐานเลย)'], ['ส่งงานไม่ครบ', 'ส่งงานไม่ครบ'], ['ถูกล็อก', 'ถูกล็อก'], ['__all', 'ทุกสถานะ (รวมผ่านเกณฑ์)']];
     const rows = m.rows.filter(r => S.astat === '__all' ? true : S.astat ? r.status === S.astat : r.status !== P);
-    h += '<div class="card"><div class="row sb"><h3>รายชื่อสมาชิกรายคน</h3><select data-change="astat" style="width:auto">' + opts.map(o => '<option value="' + esc(o[0]) + '"' + (S.astat === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></div>' +
+    h += '<div class="card"><div class="row sb"><h3>รายชื่อสมาชิกรายคน · ' + esc(d.dateThai) + '</h3><select data-change="astat" style="width:auto">' + opts.map(o => '<option value="' + esc(o[0]) + '"' + (S.astat === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></div>' +
       '<div class="meta">' + m.statuses.map(s => esc(s) + ' ' + m.counts[s]).join(' · ') + '</div>' +
       (rows.length ? '<div class="scroll"><table class="tbl"><tr><th>รหัส</th><th>ชื่อ</th><th>กลุ่ม/บอร์ด</th><th>สถานะ</th><th class="n">ลงคลิป</th><th class="n">ดูแล้ว/เป้า</th><th class="n">ขาดอีก</th></tr>' +
       rows.map(r => '<tr><td>' + esc(r.memberId) + '</td><td>' + esc(r.username) + '</td><td>' + esc(r.groupName) + ' · ' + esc(r.board) + '</td><td>' + esc(r.status) + '</td><td class="n">' + r.posts + '</td><td class="n">' + (r.boardId ? r.viewed + '/' + r.target : '-') + '</td><td class="n">' + (r.boardId && r.missing > 0 ? '<b>' + r.missing + '</b>' : '-') + '</td></tr>').join('') + '</table></div>' : '<div class="empty">ไม่มีรายการในสถานะนี้</div>') + '</div>';
@@ -768,4 +768,3 @@ boot();
 </script>
 </body>
 </html>
-
