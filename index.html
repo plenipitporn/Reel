@@ -554,11 +554,12 @@ async function aPost() {
 }
 
 async function aProofs() {
-  const st = S.pfilter || 'rejected'; if (!S.pdate) S.pdate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); const d = await api('adminProofs', { status: st, date: S.pdate === '*' ? '' : S.pdate, groupId: S.pgroup || '' }); S.apAt = Date.now();
+  const st = S.pfilter || 'rejected'; if (!S.pdate) S.pdate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); const d = await api('adminProofs', { status: st, date: S.pdate === '*' ? '' : S.pdate, groupId: S.pgroup || '', q: S.pq || '' }); S.apAt = Date.now();
   const opt = (v, t) => '<option value="' + v + '"' + (st === v ? ' selected' : '') + '>' + t + '</option>';
   let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><div class="row"><button class="btn sm" data-act="arefresh">รีเฟรช</button><button class="btn sm' + (S.pdate === '*' ? ' pri' : '') + '" data-act="pall">ทั้ง 3 วัน</button><input type="date" value="' + esc(d.date) + '" min="' + esc(d.min) + '" max="' + esc(d.max) + '" data-change="pdate" style="width:auto"><select data-change="pgroup" style="width:auto"><option value="">ทุกบอร์ด</option>' + (d.groups || []).map(g => '<option value="' + esc(g.groupId) + '"' + (S.pgroup === g.groupId ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select><select data-change="pfilter" style="width:auto">' + opt('rejected', 'ไม่ผ่าน') + opt('ok', 'ผ่านแล้ว') + opt('all', 'ทั้งหมด') + '</select></div></div>' +
+    '<div class="row" style="margin:8px 0"><input type="search" data-change="pq" value="' + esc(S.pq || '') + '" placeholder="ค้นหาชื่อหรือรหัสสมาชิก เช่น RM-00108 แล้วกด Enter" style="flex:1;min-width:200px">' + (S.pq ? '<button class="btn sm" data-act="pqclear">ล้างคำค้น</button>' : '') + '</div>' +
     '<div class="meta">ระบบตรวจอัตโนมัติ: ผ่านเมื่อชื่อที่ส่งตรงกับชื่อสินค้าที่เจ้าของคลิปกรอก ทุกตัวอักษร ถ้าไม่ตรงสมาชิกจะถูกแจ้งให้ส่งใหม่เอง แอดมินไม่ต้องกดอนุมัติ (เลือกวันที่ส่งหลักฐานได้ ย้อนหลังไม่เกิน 2 วัน)</div>';
-  if (!d.items.length) return h + '<div class="card empty">ไม่มีรายการ</div>';
+  if (!d.items.length) return h + '<div class="card empty">' + (S.pq ? 'ไม่พบรายการของ "' + esc(S.pq) + '" ในช่วงและสถานะที่เลือก' : 'ไม่มีรายการ') + '</div>';
   const who = (name, id) => (name ? esc(name) + ' ' : '') + '<span class="code">' + esc(id || '-') + '</span>';
   // คลิปเดียวกันของคนเดียวกัน แสดงการ์ดเดียว เฉพาะการส่งล่าสุด (รายการจากหลังบ้านเรียงใหม่สุดก่อน)
   const seenP = {}; const items = [];
@@ -650,6 +651,7 @@ async function goTab(t) { S.tab = t; window.scrollTo(0, 0); if (t.indexOf('a_') 
 const ACT = {
   arefresh: () => renderAdmin(),
   pall: () => { S.pdate = '*'; renderAdmin(); },
+  pqclear: () => { S.pq = ''; renderAdmin(); },
   bgclose: (d, el, e) => { if (e.target === el) closeModal(); },
   close: () => closeModal(),
   tab: d => goTab(d.t),
@@ -707,6 +709,7 @@ const CHG = {
   agroup: v => { S.agroup = v || ''; renderAdmin(); },
   pdate: v => { S.pdate = v || '*'; renderAdmin(); },
   pgroup: v => { S.pgroup = v || ''; renderAdmin(); },
+  pq: v => { S.pq = String(v || '').trim(); renderAdmin(); },
   pfilter: v => { S.pfilter = v; renderAdmin(); }
 };
 
