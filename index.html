@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
+<script>/* ทดสอบระบบใหม่: แยกพื้นที่เก็บข้อมูลในเบราว์เซอร์ออกจากหน้าจริง จะได้ไม่ปนกัน */
+(function(){var P='cf_',o=Storage.prototype,g=o.getItem,s=o.setItem,r=o.removeItem;
+o.getItem=function(k){return g.call(this,P+k)};o.setItem=function(k,v){return s.call(this,P+k,v)};o.removeItem=function(k){return r.call(this,P+k)};})();</script>
+
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Reellife</title>
+<title>Reellife (ทดสอบระบบใหม่)</title>
 <meta name="description" content="Reellife ช่วยกันดู ช่วยกันดัน">
 <meta property="og:title" content="Reellife">
 <meta property="og:description" content="ช่วยกันดู ช่วยกันดัน — กดเพื่อเข้าร่วมบอร์ด">
@@ -347,7 +351,7 @@ function proofFieldsHtml(type, text) {
 const proofDone = p => p === 'auto' || p === 'approved';
 
 async function renderMember(load, quick) {
-  if (load !== false) { app.innerHTML = '<div class="center">กำลังโหลด…</div>'; S.board = await api('board'); S.me = S.board.me; saveBoard(); lastSync = Date.now(); }
+  if (load !== false) { const my = ++memSeq; app.innerHTML = '<div class="center">กำลังโหลด…</div>'; const bd = await api('board'); if (my !== memSeq) return; S.board = bd; S.me = S.board.me; saveBoard(); lastSync = Date.now(); }
   // ข้อมูลเสริมของแท็บ โหลดเบื้องหลัง วาดหน้าก่อนไม่ต้องรอ
   const tab0 = S.tab;
   if (tab0 === 'me' && !S.hist) Promise.all([api('myHistory'), api('myPastClips').catch(() => ({ items: [] }))]).then(([h, pc]) => { S.hist = h; S.pastClips = pc.items; if (S.tab === 'me' && !document.getElementById('modal').innerHTML) renderMember(false); }).catch(handleErr);
@@ -355,7 +359,7 @@ async function renderMember(load, quick) {
   let body = '';
   if (S.tab === 'board') body = tabBoard(); else if (S.tab === 'post') body = tabPost(); else body = tabMe();
   const nb = (t, ic, lb) => '<button data-act="tab" data-t="' + t + '" class="' + (S.tab === t ? 'on' : '') + '"><span>' + ic + '</span>' + lb + '</button>';
-  app.innerHTML = '<header class="top"><div class="brand">Reellife <small style="font-size:11px;font-weight:400;opacity:.75">เวอร์ชัน 5 (วางลิงก์)</small></div><div class="who">' + esc(S.me.username) + '<br>' + esc(S.me.memberId) + '</div></header>' +
+  app.innerHTML = '<header class="top"><div class="brand">Reellife <small style="font-size:11px;font-weight:400;opacity:.75">เวอร์ชัน 5 · ทดสอบระบบใหม่ (Cloudflare)</small></div><div class="who">' + esc(S.me.username) + '<br>' + esc(S.me.memberId) + '</div></header>' +
     '<main class="wrap">' + noticeHtml() + body + '</main><nav class="nav">' + nb('board', '🎬', 'บอร์ด') + nb('post', '➕', 'วางลิงก์') + nb('me', '👤', 'ของฉัน') + '</nav>';
   if (S.cur === undefined) { const x = cget('cur'); S.cur = (x && x.t === tokId() && Date.now() - x.ts < 6 * 3600000) ? x : null; }
   if (S.cur && S.tab === 'board' && !document.getElementById('modal').innerHTML) { if (curValid()) showCur(); else setCur(null); }
@@ -490,17 +494,20 @@ const stClass = s => s === 'ผ่านเกณฑ์' ? 'ok' : (s === 'ส่
    แอดมิน
    ============================================================ */
 const ATABS = [['a_overview', 'ภาพรวม'], ['a_boards', 'บอร์ด/คลิป'], ['a_post', 'ลงคลิปแอดมิน'], ['a_proofs', 'หลักฐาน'], ['a_members', 'สมาชิก'], ['a_groups', 'กลุ่ม/ลิงก์เชิญ'], ['a_settings', 'ตั้งค่า'], ['a_log', 'บันทึก'], ['a_me', 'บัญชี']];
+let adminSeq = 0, memSeq = 0;
 async function renderAdmin() {
+  if (S.tab === 'a_groups') S.grpCache = null;
+  const mySeq = ++adminSeq; // กันหน้าเก่าที่โหลดช้ามาทับหน้าที่เพิ่งกดเปลี่ยน
   app.innerHTML = '<header class="top"><div class="brand">Reellife · แอดมิน</div><div class="who">' + esc(S.me.username) + '</div></header>' +
     '<div class="tabs">' + ATABS.map(t => '<button data-act="tab" data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' +
     '<main class="wrap wide" id="abody"><div class="center">กำลังโหลด…</div></main>';
   const fn = { a_overview: aOverview, a_boards: aBoards, a_post: aPost, a_proofs: aProofs, a_members: aMembers, a_groups: aGroups, a_settings: aSettings, a_log: aLog, a_me: aMe }[S.tab];
-  try { const h = await fn(); const el = document.getElementById('abody'); if (el) el.innerHTML = h; } catch (e) { handleErr(e); const el = document.getElementById('abody'); if (el) el.innerHTML = '<div class="alert bad">' + esc(e.message) + '</div>'; }
+  try { const h = await fn(); if (mySeq !== adminSeq) return; const el = document.getElementById('abody'); if (el) el.innerHTML = h; } catch (e) { if (mySeq !== adminSeq) return; handleErr(e); const el = document.getElementById('abody'); if (el) el.innerHTML = '<div class="alert bad">' + esc(e.message) + '</div>'; }
 }
 const dateIn = (v, ch) => '<input type="date" value="' + esc(v) + '" data-change="' + ch + '" style="width:auto">';
 
 async function boardSel() {
-  let g; try { g = (await api('adminGroups')).items.filter(x => x.status === 'active'); } catch (e) { g = []; }
+  let g; try { if (!S.grpCache || Date.now() - S.grpCache.t > 60000) S.grpCache = { t: Date.now(), g: (await api('adminGroups')).items.filter(x => x.status === 'active') }; g = S.grpCache.g; } catch (e) { g = []; }
   if (S.agroup && !g.some(x => x.groupId === S.agroup)) S.agroup = '';
   return { list: g, html: '<select data-change="agroup" style="width:auto"><option value="">ทุกบอร์ด</option>' + g.map(x => '<option value="' + esc(x.groupId) + '"' + (S.agroup === x.groupId ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' };
 }
