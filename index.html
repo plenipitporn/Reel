@@ -123,7 +123,7 @@ const API_URL = 'https://reellife-api.plenipitporn.workers.dev';
 /* ---------- ยูทิลิตี้ ---------- */
 const app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { me: null, cfg: {}, code: '', tab: 'board', liffOk: false, board: null, hist: null, stats: {}, adate: '', astat: '', agroup: '', adminTabs: null };
+const S = { me: null, cfg: {}, code: '', tab: 'board', liffOk: false, board: null, hist: null, stats: {}, adate: '', astat: '', agroup: '', bq: '', pq: '', adminTabs: null };
 let busy = 0, toastTimer = null;
 /* แคชในเครื่อง ใช้แสดงผลทันทีตอนเปิดแอป แล้วค่อยอัปเดตจากเซิร์ฟเวอร์ */
 function cget(k) { try { return JSON.parse(localStorage.getItem('rl_' + k) || 'null'); } catch (e) { return null; } }
@@ -528,12 +528,21 @@ async function aBoards() {
   const d = await api('adminBoards', { date: S.adate, groupId: S.agroup }); S.adate = d.date; const live = d.date === d.postDate;
   let h = '<div class="row sb"><h1 class="page">บอร์ดและคลิป · ' + esc(d.dateThai) + '</h1><span class="row">' + bs.html + dateIn(d.date, 'adate') + '</span></div>';
   if (live) h += '<div class="card"><h3>ควบคุมบอร์ดที่เปิดรับลิงก์ (ทุกบอร์ด)</h3><div class="row"><button class="btn sm danger" data-act="bctl" data-op="close" data-scope="all">ปิดรับทั้งหมด</button><button class="btn sm" data-act="bctl" data-op="reopen" data-scope="all">เปิดรับทั้งหมด</button><button class="btn sm" data-act="bcap" data-scope="all">ตั้งจำนวนคนต่อบอร์ด</button></div></div>';
+  h += '<div class="row" style="margin:8px 0"><input type="search" data-change="bq" value="' + esc(S.bq || '') + '" placeholder="ค้นหาชื่อหรือรหัสสมาชิก พิมพ์แค่เลข เช่น 108" style="flex:1;min-width:200px"><button class="btn sm pri" data-act="bqgo">ค้นหา</button>' + (S.bq ? '<button class="btn sm" data-act="bqclear">ล้างคำค้น</button>' : '') + '</div>';
+  const qn = String(S.bq || '').toLowerCase().replace(/[\s-]/g, '');
+  const numOf = x => String(x || '').replace(/\D/g, '').replace(/^0+/, '');
+  const allClips = d.boards.reduce((a, b) => a.concat(b.clips), []).concat(d.adminClips);
+  const exactIds = /^\d+$/.test(qn) ? allClips.filter(v => numOf(v.memberId) === qn.replace(/^0+/, '')) : [];
+  const hit = v => !qn || (exactIds.length ? numOf(v.memberId) === qn.replace(/^0+/, '') : (String(v.memberId || '') + ' ' + String(v.name || '')).toLowerCase().replace(/[\s-]/g, '').indexOf(qn) >= 0);
+  if (qn) { d.boards.forEach(b => { b.clipsAll = b.clips; b.clips = b.clips.filter(hit); }); d.adminClips = d.adminClips.filter(hit); h += '<div class="meta">ผลค้นหา "' + esc(S.bq) + '": พบ ' + d.boards.reduce((n, b) => n + b.clips.length, 0) + ' คลิปของเจ้าของที่ตรงกัน (ค้นจากเจ้าของคลิป)</div>'; }
   d.boards.forEach(b => {
+    if (qn && !b.clips.length) return;
     h += '<div class="card"><div class="row sb"><h3>' + esc(b.name) + '</h3><span>' + (b.closed ? '<span class="chip bad">ปิดรับ</span>' : '<span class="chip ok">เปิดรับ</span>') + '</span></div><div class="meta">สมาชิก ' + b.members + '/' + b.cap + ' · ดูได้ถึง ' + esc(b.viewUntil) + ' น.</div>' +
       '<div class="row" style="margin-bottom:8px">' + (live ? '<button class="btn sm" data-act="bctl" data-op="' + (b.closed ? 'reopen' : 'close') + '" data-scope="group" data-gid="' + esc(b.groupId) + '">' + (b.closed ? 'เปิดรับ' : 'ปิดรับ') + '</button><button class="btn sm" data-act="bcap" data-scope="group" data-gid="' + esc(b.groupId) + '">ตั้งจำนวนคน</button>' : '') + '<button class="btn sm danger" data-act="delBoard" data-id="' + esc(b.boardId) + '" data-date="' + esc(d.dateThai) + '">ลบบอร์ด</button></div>' +
       videoTable(b.clips, d.date) + '</div>';
   });
-  h += '<div class="card"><h3>คลิปแอดมิน (Supporter)</h3>' + videoTable(d.adminClips, d.date, true) + '</div>';
+  if (!qn || d.adminClips.length) h += '<div class="card"><h3>คลิปแอดมิน (Supporter)</h3>' + videoTable(d.adminClips, d.date, true) + '</div>';
+  if (qn && !d.boards.some(b => b.clips.length) && !d.adminClips.length) h += '<div class="card empty">ไม่พบเจ้าของคลิปที่ตรงกับ "' + esc(S.bq) + '" ในวันที่เลือก</div>';
   return h;
 }
 function videoTable(list, date, scoped) {
@@ -557,7 +566,7 @@ async function aProofs() {
   const st = S.pfilter || 'rejected'; if (!S.pdate) S.pdate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); const d = await api('adminProofs', { status: st, date: S.pdate === '*' ? '' : S.pdate, groupId: S.pgroup || '', q: S.pq || '' }); S.apAt = Date.now();
   const opt = (v, t) => '<option value="' + v + '"' + (st === v ? ' selected' : '') + '>' + t + '</option>';
   let h = '<div class="row sb"><h1 class="page">หลักฐาน</h1><div class="row"><button class="btn sm" data-act="arefresh">รีเฟรช</button><button class="btn sm' + (S.pdate === '*' ? ' pri' : '') + '" data-act="pall">ทั้ง 3 วัน</button><input type="date" value="' + esc(d.date) + '" min="' + esc(d.min) + '" max="' + esc(d.max) + '" data-change="pdate" style="width:auto"><select data-change="pgroup" style="width:auto"><option value="">ทุกบอร์ด</option>' + (d.groups || []).map(g => '<option value="' + esc(g.groupId) + '"' + (S.pgroup === g.groupId ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select><select data-change="pfilter" style="width:auto">' + opt('rejected', 'ไม่ผ่าน') + opt('ok', 'ผ่านแล้ว') + opt('all', 'ทั้งหมด') + '</select></div></div>' +
-    '<div class="row" style="margin:8px 0"><input type="search" data-change="pq" value="' + esc(S.pq || '') + '" placeholder="ค้นหาชื่อหรือรหัสสมาชิก เช่น RM-00108 แล้วกด Enter" style="flex:1;min-width:200px">' + (S.pq ? '<button class="btn sm" data-act="pqclear">ล้างคำค้น</button>' : '') + '</div>' +
+    '<div class="row" style="margin:8px 0"><input type="search" data-change="pq" value="' + esc(S.pq || '') + '" placeholder="ค้นหาชื่อหรือรหัสสมาชิก พิมพ์แค่เลข เช่น 108" style="flex:1;min-width:200px"><button class="btn sm pri" data-act="pqgo">ค้นหา</button>' + (S.pq ? '<button class="btn sm" data-act="pqclear">ล้างคำค้น</button>' : '') + '</div>' +
     '<div class="meta">ระบบตรวจอัตโนมัติ: ผ่านเมื่อชื่อที่ส่งตรงกับชื่อสินค้าที่เจ้าของคลิปกรอก ทุกตัวอักษร ถ้าไม่ตรงสมาชิกจะถูกแจ้งให้ส่งใหม่เอง แอดมินไม่ต้องกดอนุมัติ (เลือกวันที่ส่งหลักฐานได้ ย้อนหลังไม่เกิน 2 วัน)</div>';
   if (!d.items.length) return h + '<div class="card empty">' + (S.pq ? 'ไม่พบรายการของ "' + esc(S.pq) + '" ในช่วงและสถานะที่เลือก' : 'ไม่มีรายการ') + '</div>';
   const who = (name, id) => (name ? esc(name) + ' ' : '') + '<span class="code">' + esc(id || '-') + '</span>';
@@ -652,6 +661,9 @@ const ACT = {
   arefresh: () => renderAdmin(),
   pall: () => { S.pdate = '*'; renderAdmin(); },
   pqclear: () => { S.pq = ''; renderAdmin(); },
+  pqgo: e => { const i = document.querySelector('input[data-change=pq]'); S.pq = i ? i.value.trim() : ''; renderAdmin(); },
+  bqgo: e => { const i = document.querySelector('input[data-change=bq]'); S.bq = i ? i.value.trim() : ''; renderAdmin(); },
+  bqclear: () => { S.bq = ''; renderAdmin(); },
   bgclose: (d, el, e) => { if (e.target === el) closeModal(); },
   close: () => closeModal(),
   tab: d => goTab(d.t),
@@ -710,6 +722,7 @@ const CHG = {
   pdate: v => { S.pdate = v || '*'; renderAdmin(); },
   pgroup: v => { S.pgroup = v || ''; renderAdmin(); },
   pq: v => { S.pq = String(v || '').trim(); renderAdmin(); },
+  bq: v => { S.bq = String(v || '').trim(); renderAdmin(); },
   pfilter: v => { S.pfilter = v; renderAdmin(); }
 };
 
